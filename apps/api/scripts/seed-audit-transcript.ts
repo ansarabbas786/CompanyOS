@@ -34,13 +34,15 @@ import { AUDIT_INDEX_PROMPT, buildAuditTranscript, buildPiAuditSection, type PiA
 import { projectSessions, sessionLogMessages, sessionLogs, sessionLogThreads, sessionTurns } from '@kortix/db';
 import { and, eq, inArray, like } from 'drizzle-orm';
 import { config } from '../src/config';
-import { db } from '../src/shared/db';
-import { ingestSessionLogJournal } from '../src/projects/session-log-ingest';
 
 const [sessionId, flag] = process.argv.slice(2);
 if (!sessionId) throw new Error('usage: seed-audit-transcript.ts <session_id> [--remove]');
 const host = new URL(config.DATABASE_URL).hostname;
 if (!['localhost', '127.0.0.1', '::1'].includes(host)) throw new Error(`Refusing a non-local database (${host})`);
+// The database modules load only after the host check, so nothing can open a
+// connection to a non-local database first.
+const { db } = await import('../src/shared/db');
+const { ingestSessionLogJournal } = await import('../src/projects/session-log-ingest');
 
 const [session] = await db
   .select({
