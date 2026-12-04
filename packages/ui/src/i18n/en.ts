@@ -886,10 +886,6 @@ const catalog = {
           "name": "Desktop tabs",
           "description": "The desktop app shows browser-style tabs in the title bar: each session, artifact and page opens in its own tab, and ⌘T, ⌘W and ⌘1–9 work like a browser. The web app is unchanged."
         },
-        "calendar": {
-          "name": "Calendar",
-          "description": "A shared calendar for people and agents: dated items with the people on them and comments, beside the scheduled triggers and Loops. Mention someone with @ to notify them. Agents use `kortix calendar`."
-        },
         "review_swipe": {
           "name": "Review cards",
           "description": "The Review page's Needs you opens as a swipe deck: one item per card. Swipe right to approve or merge, left to send it back to the agent with what should change."
@@ -947,7 +943,28 @@ const catalog = {
       },
       "wip": "Work in progress",
       "wipNote": "Not recommended yet: it can change or break.",
-      "onCount": "{on} of {total} on"
+      "onCount": "{on} of {total} on",
+      "groups": {
+        "experience": {
+          "title": "Experience",
+          "description": "How the app looks and how you move through it."
+        },
+        "identity": {
+          "title": "Agent identity",
+          "description": "What an agent holds in its own name: an inbox, a phone number, logins and cards."
+        },
+        "automation": {
+          "title": "Automation",
+          "description": "Agents that keep working on their own: loops, goals, teams and events."
+        },
+        "platform": {
+          "title": "Platform",
+          "description": "Storage, regions, session setup and developer tools."
+        },
+        "other": {
+          "title": "Other"
+        }
+      }
     },
     "credits": {
       "loadFailed": "Could not load this workspace.",
@@ -1483,7 +1500,6 @@ const catalog = {
       "more": "More",
       "title": "Channels"
     },
-    "calendar": "Calendar",
     "running": "Running",
     "runningCount": "{count, plural, one {# session running} other {# sessions running}}",
     "runningTitle": "Running now",
@@ -2452,7 +2468,6 @@ const catalog = {
       "automation_recovered": "Recovery alert",
       "capture_device_down": "Capture computer stopped",
       "capture_device_recovered": "Capture computer recording again",
-      "mention": "Mentions",
       "channel_failed": "Channel failing",
       "channel_recovered": "Channel working again"
     },
@@ -2466,7 +2481,6 @@ const catalog = {
       "automation_recovered": "A failing trigger or loop works again.",
       "capture_device_down": "A Kortix Capture computer is not recording. Sent to people who manage Capture.",
       "capture_device_recovered": "A Kortix Capture computer that stopped records again.",
-      "mention": "Someone else mentions you or adds you to an item on the calendar.",
       "channel_failed": "An email inbox or a chat app starts no session from its messages. Sent to people who manage the workspace.",
       "channel_recovered": "A failing channel starts sessions again."
     },
@@ -2545,12 +2559,15 @@ const catalog = {
       "teams": "Microsoft Teams"
     },
     "apps": {
-      "title": "Connect your tools",
-      "description": "Agents work in these apps for you. Add more at any time.",
+      "title": "Which tools does your team use?",
+      "description": "Pick every app your agents should work in. You connect them on the next step.",
       "slackMeta": "Mention Kortix in a channel with a task",
       "addSlack": "Add to Slack",
       "connect": "Connect",
       "connectName": "Connect {name}",
+      "search": "Search apps",
+      "noMatch": "No app matches “{query}”.",
+      "continueWith": "{count, plural, one {Continue with # app} other {Continue with # apps}}",
       "meta": {
         "github": "Repositories, issues and pull requests",
         "gmail": "Read and draft email",
@@ -2558,12 +2575,15 @@ const catalog = {
         "notion": "Docs and wikis",
         "linear": "Issues and projects"
       },
-      "browse": "Browse all apps",
       "readFailed": "The workspace's apps could not be read.",
       "loading": "Loading apps…",
       "loadMore": "Show more apps",
-      "signInUnavailable": "{name} has no one-click sign-in. Add it from Browse all apps.",
+      "signInUnavailable": "{name} has no one-click sign-in. Add it later in Settings.",
       "signInFailed": "Signing in to {name} did not finish. Try again."
+    },
+    "connect": {
+      "title": "Connect your tools",
+      "description": "Sign in to each app. Agents use them for you."
     },
     "invite": {
       "title": "Invite your team",
@@ -3831,7 +3851,6 @@ const catalog = {
       "text4089e67b1111": "prop.",
       "text40bb50da160c": "Move down",
       "text40f531d6cd85": "Sign in again to continue.",
-      "text40f61622c4a4": "connectors connections pipedream mcp openapi postman collections connector",
       "text410083735735": "allow",
       "text4118deee6e13": "Upload files",
       "text4118fb4fed0e": "Removed",
@@ -4082,7 +4101,6 @@ const catalog = {
       "text54e22a5335af": "Move fallback down",
       "text5535245f3459": "Search features",
       "text553d1ec7c9e6": "You may not have permission to read this file.",
-      "text554add02368e": ". Pipedream is not involved.",
       "text5557acb8176b": "Write files",
       "text555cd401b3c3": "ChatGPT subscription disconnected",
       "text55704e8f6004": "Loading branches…",
@@ -4666,7 +4684,6 @@ const catalog = {
       "text877c3aec832c": "slack",
       "text877c91ca4226": "No governed actions yet",
       "text878abd024f27": "Type a port, e.g. 3000",
-      "text87a46ec2620a": "Pipedream OAuth",
       "text87b42e40c2a2": "Approved",
       "text87bb59ba2f92": "Workspace",
       "text87c5912f2cef": "Building",
@@ -5432,7 +5449,6 @@ const catalog = {
       "textc6092ea6beec": "Sample request copied",
       "textc614ae8886f0": "Path to folder",
       "textc616e8ff6ba3": "Session · {value0}",
-      "textc618c6bd416a": "Authorize through Pipedream.",
       "textc61d3d5725a1": "Workspace · Settings",
       "textc63adab9bd56": "Track tools and referenced files used in this task.",
       "textc63eb6720c6e": "Private",
@@ -7468,18 +7484,12 @@ const catalog = {
     "noticeReconnectBody": "No account is authorized. Reconnect one on the Accounts tab.",
     "noticeErrorTitle": "Kortix could not load {name}",
     "noticeErrorBody": "The last attempt to read its tools failed. Check the credential and the connection settings, then try again.",
-    "moveTitle": "Move {app} off {provider}",
-    "moveBody": "Kortix is retiring {provider}. Sign in to {app} once and this connector runs on Kortix. Agents, triggers and kortix.yaml keep using {slug}.",
-    "moveNoneTitle": "{name} runs through {provider}",
-    "moveNoneBody": "Kortix has no direct connection for {name} yet. It keeps working through {provider}.",
     "moveAction": "Move to Kortix",
     "moveFinishAction": "Finish move",
     "moveConfirmTitle": "Move to {app}?",
     "moveConfirmBody": "{count, plural, one {# other account on this connector signs in again after the move.} other {# other accounts on this connector sign in again after the move.}} {provider} keeps working until you finish signing in.",
     "moveNoSignIn": "{app} has no one-click sign-in on this deployment.",
     "moveDone": "{name} now runs on Kortix.",
-    "movesBannerTitle": "{count, plural, one {# connector can move} other {# connectors can move}} to Kortix",
-    "movesBannerBody": "Kortix is retiring Pipedream. Open each one and choose Move to Kortix:",
     "nameLabel": "Name",
     "toolsEmptyBody": "{name} has not reported any tools. They appear here after it connects.",
     "stripStatus": "Status",
@@ -7503,10 +7513,7 @@ const catalog = {
     "infoRunsThrough": "Provider",
     "infoSignsInWith": "Signs in with",
     "infoCategory": "Category",
-    "infoAppEvents": "Events",
-    "infoAppEventsYes": "Supported",
     "authOAuth": "OAuth sign-in",
-    "authApiKey": "API key",
     "authNone": "No sign-in",
     "providerInfoTitle": "Who manages what",
     "providerInfoLogin": "Login",
@@ -8717,86 +8724,6 @@ const catalog = {
       "setup": "This finishes by itself within a minute."
     }
   },
-  "calendar": {
-    "title": "Calendar",
-    "gateDescription": "A shared calendar for people and agents: dated items with the people on them and comments, beside your scheduled triggers and Loops.",
-    "newItem": "New item",
-    "today": "Today",
-    "previousWeek": "Previous week",
-    "nextWeek": "Next week",
-    "previousMonth": "Previous month",
-    "nextMonth": "Next month",
-    "week": "Week",
-    "month": "Month",
-    "view": "View",
-    "triggers": "Triggers",
-    "filter": {
-      "everyone": "Everyone",
-      "me": "Mine"
-    },
-    "people": "People",
-    "agents": "Agents",
-    "searchPeople": "Search people and agents",
-    "noDate": "No date",
-    "noDateHint": "Items without a date wait here.",
-    "allDay": "All day",
-    "startTime": "Start time",
-    "endTime": "End time",
-    "overdue": "Overdue",
-    "status": {
-      "done": "Done"
-    },
-    "comments": "{count, plural, one {# comment} other {# comments}}",
-    "formerMember": "Former member",
-    "lastRun": "Last run",
-    "lastRunFailed": "Last run failed",
-    "loop": "Loop",
-    "trigger": "Trigger",
-    "addOn": "New item on {day}",
-    "dayEntries": "{day}, {count, plural, one {# entry} other {# entries}}",
-    "showWeekOf": "Show the week of {day}",
-    "more": "{count} more",
-    "when": "When",
-    "created": "Created",
-    "clearDate": "Remove date",
-    "saveFailed": "The change was not saved.",
-    "close": "Close",
-    "goneTitle": "Item deleted",
-    "goneBody": "This item no longer exists.",
-    "loadFailed": "The calendar did not load.",
-    "itemLoadFailed": "This item did not load.",
-    "tryAgain": "Try again",
-    "commentFailed": "The comment was not added.",
-    "reopen": "Reopen",
-    "markDone": "Mark done",
-    "moreActions": "More actions",
-    "delete": "Delete",
-    "deleteTitle": "Delete this item?",
-    "deleteBody": "“{title}” and its comments are deleted for everyone.",
-    "deleteFailed": "The item was not deleted.",
-    "titleLabel": "Title",
-    "titlePlaceholder": "What needs to happen",
-    "openSession": "Open session",
-    "notes": "Notes",
-    "notesPlaceholder": "Add details. Type @ to mention someone.",
-    "commentsTitle": "Comments",
-    "commentLabel": "Comment",
-    "commentPlaceholder": "Write a comment. Type @ to mention someone.",
-    "comment": "Comment",
-    "kind": "Kind",
-    "target": "Runs",
-    "session": "Session",
-    "schedule": "Schedule",
-    "thisDay": "This day",
-    "nextRun": "Next run",
-    "failed": "failed",
-    "succeeded": "succeeded",
-    "prompt": "Prompt",
-    "openTriggers": "Open in Triggers",
-    "cancel": "Cancel",
-    "create": "Create",
-    "runs": "{capped, select, yes {{count}+ runs} other {{count, plural, one {# run} other {# runs}}}}"
-  },
   "agentEditor": {
     "manage": "Manage",
     "overviewTitle": "Overview",
@@ -9193,6 +9120,8 @@ const catalog = {
     "actions": "Actions",
     "actionsFor": "Actions for {name}",
     "openNewTab": "Open in new tab",
+    "downloadOriginal": "Download original",
+    "downloadFailed": "Could not download “{title}”. Try again.",
     "pin": "Pin",
     "unpin": "Unpin",
     "share": "Share",

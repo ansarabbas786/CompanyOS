@@ -167,10 +167,6 @@ export const projectKeys = {
   pendingInvites: (projectId: string | null | undefined) =>
     ['project-pending-invites', projectId] as const,
   policies: (projectId: string | null | undefined) => ['project-policies', projectId] as const,
-  pipedreamApps: (projectId: string | null | undefined, q: string) =>
-    ['pipedream-apps', projectId, q] as const,
-  pipedreamAppMeta: (projectId: string | null | undefined, slug: string | null | undefined) =>
-    ['pipedream-app-meta', projectId, slug] as const,
 };
 
 /**

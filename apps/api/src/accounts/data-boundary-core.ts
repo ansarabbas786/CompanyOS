@@ -76,7 +76,7 @@ export class DataBoundaryError extends Error {
 
 /**
  * The SQLSTATE the database write guard raises (migration
- * 20261202205151102_data_boundary_write_guard): a Composio or Pipedream
+ * 20261202205151102_data_boundary_write_guard): a Composio
  * connection, Files outside the home region, or a sandbox or session outside
  * the EU, written while the switch is on. DETAIL names the refused feature.
  * Chat channel installs pass since 20261203230619826_data_boundary_allow_channels.

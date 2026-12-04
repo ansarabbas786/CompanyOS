@@ -30,7 +30,7 @@ One switch per account: `kortix.accounts.data_boundary = 'eu'`.
 
 While on, each refused feature answers `403 {code: "data_boundary", feature}`:
 sandboxes outside the Platinum home region or on another provider
-(`sandbox_region`, `sandbox_provider`) and Composio/Pipedream (`connectors`).
+(`sandbox_region`, `sandbox_provider`) and Composio (`connectors`).
 A session whose /workspace volume was recorded in another region before the
 switch fails before the box create.
 
@@ -46,7 +46,7 @@ setup (`DataBoundaryModelsNotice`) and `kortix providers set|login|claude|custom
 show it as a warning.
 
 Turning it on answers `409 data_boundary_blocked` while the account has Files
-in a non-EU region, a session sandbox outside the EU, or a Composio/Pipedream
+in a non-EU region, a session sandbox outside the EU, or a Composio
 connection.
 
 A new workspace can start with it on: `startInsideDataBoundary`
@@ -60,8 +60,8 @@ it: that config lives on GitHub in the US.
 
 Route checks give the clean 403. The database is the guarantee:
 
-- A trigger on `connector_connections` (Composio/Pipedream, not revoked),
-  `connectors` (`provider_type` changes to Composio/Pipedream while a live
+- A trigger on `connector_connections` (Composio, not revoked),
+  `connectors` (`provider_type` changes to Composio while a live
   connection uses it: a kortix.yaml sync rewrites it in place),
   `chat_installs` (dropped by 20261203230619826_data_boundary_allow_channels:
   channels are allowed since 2026-12-04), `drives`
@@ -176,16 +176,15 @@ the EU without refusing anything:
 10. Scope narrowed (2026-12-04): "slack and teams and other stuff should be
     enabled if users are using them". Channels, web search, dictation and push
     work while on, through the US, shown as `depends`. A connected channel no
-    longer blocks the turn-on. Composio stays refused; Pipedream stays refused
-    until it is removed from the product.
+    longer blocks the turn-on. Composio stays refused.
 11. Setup (2026-12-04): a checkbox on the new-workspace form, unchecked by
     default, shown to everyone.
 12. Wording (2026-12-04, after v0.17.0 reached prod): with the switch off,
     **Sandboxes and files** shows where they are now (`in_eu` on an EU home
     region unless a blocker lists one or the `us_region` flag starts new
     sessions in the US), not what could happen. The status names Composio
-    only: Pipedream is unconfigured on Cloud and is being removed (it stays
-    refused in code). Channels say the connected service decides where
+    only: Kortix removed Pipedream (2026-12-04, see `../pipedream-removal/`).
+    Channels say the connected service decides where
     messages are kept; Kortix email inboxes (Resend) and phone numbers
     (Telnyx) are in the US. Push says it means the mobile app, which reaches
     phones through Apple and Google (and Expo); browser pushes are end-to-end
