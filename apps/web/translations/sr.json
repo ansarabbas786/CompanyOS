@@ -25981,6 +25981,7 @@
     "link": "Линк",
     "linkPrompt": "URL линка",
     "fullScreen": "Цео екран",
+    "exitFullScreen": "Изађи из целог екрана",
     "askAgent": "Pitaj Kortix",
     "askAgentPlaceholder": "Шта треба променити?",
     "notFoundTitle": "Овај артефакт није доступан",
@@ -27821,6 +27822,9 @@
     "issue": "Проблем #{number}",
     "artifactDocument": "Dokument",
     "artifactPage": "Stranica",
+    "artifactSheet": "Табела",
+    "artifactSlides": "Слајдови",
+    "artifactPdf": "PDF",
     "artifactUpdated": "Ažurirano {date}"
   },
   "subscriptionUsage": {
