@@ -3,7 +3,6 @@
 import { createProjectSession, type ArtifactDetail, type ModelKey, type ProjectSession } from '@kortix/sdk';
 import { modelKeyToWire, useProjectSessions, useSession, useWorkspaceSession } from '@kortix/sdk/react';
 import { Button } from '@kortix/ui/button';
-import { ButtonGroup } from '@kortix/ui/button-group';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -16,6 +15,7 @@ import { SessionThread, getSessionDisplayTitle, sessionLastActivityAt } from '@k
 import { buildFileRef } from '@kortix/ui/internal/lib/project-preamble';
 import { markSessionOnScreen } from '@kortix/ui/internal/lib/web-notifications';
 import { ComposerChatInput } from '@kortix/ui/session/composer/composer-chat-input';
+import { SessionActionsMenu, SessionRenameField } from '@kortix/ui/session/actions/session-actions-menu';
 import { Skeleton } from '@kortix/ui/skeleton';
 import { SplitSheetBody, SplitSheetClose, SplitSheetContent, SplitSheetHeader, SplitSheetTitle } from '@kortix/ui/split-sheet';
 import { errorToast } from '@kortix/ui/toast';
@@ -122,13 +122,13 @@ export function AskAgentSheet({
   artifact,
   request,
   onAsk,
-  heading,
+  leading,
   onAgentWork,
 }: {
   projectId: string;
   artifact: ArtifactDetail;
-  /** Drawn in the header in place of "Ask Kortix": a doc's name and menu while the chat sits beside it. */
-  heading?: ReactNode;
+  /** Drawn before the chat's name: the sidebar toggle while the chat is the page's first column. */
+  leading?: ReactNode;
   /** A change asked from the page ("Describe a change"): sent once per `id`. */
   request?: AskRequest | null;
   /** Ask again with the same words (a failed start's Try again): a fresh request to whichever chat is open. */
@@ -146,7 +146,9 @@ export function AskAgentSheet({
   const sessionId = picked === NEW_CHAT || pickGone ? null : (picked ?? madeIn.session?.session_id ?? null);
   /** The prompt of the session this sheet just started: shown while its computer boots. */
   const [firstPrompt, setFirstPrompt] = useState<{ sessionId: string; text: string } | null>(null);
+  const [renaming, setRenaming] = useState(false);
   const pick = (id: string | null) => {
+    setRenaming(false);
     writePick(artifact.artifact_id, id ?? NEW_CHAT);
     setPicked(id ?? NEW_CHAT);
   };
@@ -157,20 +159,24 @@ export function AskAgentSheet({
     <SplitSheetContent aria-label={t('askAgent')} className="bg-background transition-none">
       <SplitSheetHeader
         showCloseButton={false}
-        // With a heading it is the page's header row: the doc header's height, so the two rules meet.
-        className={heading ? 'h-12 items-center py-0 ps-3 pe-2' : 'items-center py-2'}
+        // Beside a doc or a sheet it is the page's header row: the artifact header's height, so the two rules meet.
+        className={leading ? 'h-12 items-center py-0 ps-3 pe-2' : 'items-center py-2'}
       >
         <div className="flex min-w-0 items-center gap-1">
-          {heading ? (
-            <>
-              <SplitSheetTitle className="sr-only">{t('askAgent')}</SplitSheetTitle>
-              {heading}
-            </>
+          {leading}
+          {/* The chat's own name: the session's title once it runs. The artifact's name stays over the artifact. */}
+          {/* The chat's own name: the session's title once it runs; Rename edits it in place. */}
+          {sessionId && renaming ? (
+            <div className="min-w-0 flex-1">
+              <SessionRenameField projectId={projectId} sessionId={sessionId} onDone={() => setRenaming(false)} />
+            </div>
           ) : (
-            <SplitSheetTitle className="min-w-0 flex-1 truncate">{t('askAgent')}</SplitSheetTitle>
+            <SplitSheetTitle className="min-w-0 flex-1 truncate">
+              {sessionId ? <ChatTitle projectId={projectId} sessionId={sessionId} /> : t('askAgent')}
+            </SplitSheetTitle>
           )}
-          {/* One group, one weight, as the page header's actions. */}
-          <ButtonGroup className="shrink-0">
+          {/* History, the session's menu and Close: plain icon buttons, as the artifact header's. */}
+          <div className="flex shrink-0 items-center gap-0.5">
             <AskAgentHistory
               projectId={projectId}
               artifactId={artifact.artifact_id}
@@ -179,30 +185,36 @@ export function AskAgentSheet({
               onPick={pick}
             />
             {sessionId ? (
-              <>
-                <Hint label={t('openSession')} side="bottom">
-                  <Button size="icon-sm" variant="secondary" aria-label={t('openSession')} asChild>
+              <SessionActionsMenu
+                projectId={projectId}
+                sessionId={sessionId}
+                label={t('actions')}
+                onRename={() => setRenaming(true)}
+                onDeleted={() => pick(null)}
+                top={
+                  <DropdownMenuItem onSelect={() => pick(null)}>
+                    <NotePencilIcon />
+                    {t('newChat')}
+                  </DropdownMenuItem>
+                }
+                leading={
+                  <DropdownMenuItem asChild>
                     <Link href={`/workspaces/${projectId}/sessions/${sessionId}`}>
-                      <ArrowSquareOutIcon className="size-3.5" />
+                      <ArrowSquareOutIcon />
+                      {t('openSession')}
                     </Link>
-                  </Button>
-                </Hint>
-                <Hint label={t('newChat')} side="bottom">
-                  <Button size="icon-sm" variant="secondary" aria-label={t('newChat')} onClick={() => pick(null)}>
-                    <NotePencilIcon className="size-3.5" />
-                  </Button>
-                </Hint>
-              </>
+                  </DropdownMenuItem>
+                }
+              />
             ) : null}
-            {/* Close joins the group, as in every panel toolbar: one radius, one weight. */}
             <Hint label={t('close')} side="bottom">
               <SplitSheetClose asChild>
-                <Button size="icon-sm" variant="secondary" aria-label={t('close')}>
+                <Button size="icon-sm" variant="ghost" aria-label={t('close')}>
                   <XIcon className="size-3.5" />
                 </Button>
               </SplitSheetClose>
             </Hint>
-          </ButtonGroup>
+          </div>
         </div>
       </SplitSheetHeader>
       {(!picked || picked === artifact.created_by_session_id) && madeIn.loading ? (
@@ -232,6 +244,12 @@ export function AskAgentSheet({
       )}
     </SplitSheetContent>
   );
+}
+
+/** The open chat's name, as the session list shows it (a placeholder until its title lands). */
+function ChatTitle({ projectId, sessionId }: { projectId: string; sessionId: string }) {
+  const { data: session } = useWorkspaceSession(projectId, sessionId);
+  return session ? getSessionDisplayTitle(session) : null;
 }
 
 function AskAgentThread({
@@ -322,7 +340,7 @@ function AskAgentHistory({
     >
       <Hint label={t('askAgentHistory')} side="bottom">
         <DropdownMenuTrigger asChild>
-          <Button size="icon-sm" variant="secondary" aria-label={t('askAgentHistory')}>
+          <Button size="icon-sm" variant="ghost" aria-label={t('askAgentHistory')}>
             <ClockCounterClockwiseIcon className="size-3.5" />
           </Button>
         </DropdownMenuTrigger>
@@ -511,7 +529,7 @@ function ArtifactTab({ artifact }: { artifact: ArtifactDetail }) {
       className="relative z-20 flex [[data-smooth-height]:has([data-composer-stack]>:not(:empty))~*>&]:hidden"
     >
       <span className="bg-background text-foreground after:border-t-background relative flex max-w-[calc(100%-1rem)] min-w-0 items-center gap-1.5 rounded-t-lg border border-b-0 px-2.5 py-1 text-xs after:absolute after:inset-x-0 after:top-full after:box-content after:h-0 after:border-t">
-        <Glyph className="text-ring size-3.5" />
+        <Glyph className="size-3.5" />
         <span className="truncate">{artifact.title}</span>
         <TabFoot />
       </span>

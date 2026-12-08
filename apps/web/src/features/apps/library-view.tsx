@@ -73,6 +73,7 @@ import { useTranslations } from '@/i18n/use-translations';
 
 import { BackgroundApps, useBackgroundOpen } from './app-background-list';
 import { APP_GRID_COLUMN_OPTIONS, APP_GRID_CONTAINER, useAppGridColumns } from './app-density';
+import { BLANK_WORKBOOK_FILE, blankWorkbookBase64 } from '@kortix/ui/blank-workbook';
 import { KIND_GLYPH } from '@kortix/ui/kind-glyphs';
 import {
   KIND_ICON,
@@ -97,11 +98,11 @@ const LAYOUTS: LibraryLayout[] = ['grid', 'list'];
 const APP_TABS: readonly LibraryTab[] = ['all', 'app'];
 /** The artifact list route's maximum page. A full page means older artifacts exist: then the server filters. */
 const ARTIFACT_PAGE = 200;
-/** What Create offers besides a doc and a folder: each starts a session on `/apps/new`, set to that kind. */
-const SESSION_KINDS = ['slides', 'sheet', 'app'] as const;
+/** What Create offers besides a doc, a sheet and a folder: each starts a session on `/apps/new`, set to that kind. */
+const SESSION_KINDS = ['slides', 'app'] as const;
 const APP_ONLY = ['app'] as const;
 /** The Artifacts page (`library` off): the agent-made artifacts. */
-const ARTIFACT_SESSION_KINDS = ['slides', 'sheet'] as const;
+const ARTIFACT_SESSION_KINDS = ['slides'] as const;
 /** The Artifacts page (`library` off): every kind but Apps. */
 const ARTIFACT_TABS: readonly LibraryTab[] = LIBRARY_TABS.filter((tab) => tab !== 'app');
 /**
@@ -185,6 +186,7 @@ export function LibraryView({
   // project has no artifacts (no Files storage, or no artifact read) the API answers 403, and the
   // library is the project's Apps: no folder, no kind tab but Apps.
   const libraryFlag = useFeatureFlag(projectId, 'library');
+  const editorsOn = useFeatureFlag(projectId, 'artifact_feature_flag').enabled === true;
   const mode: LibrarySection = libraryFlag.enabled === true ? 'library' : section;
   const showsApps = mode !== 'artifacts';
   const showsArtifacts = mode !== 'apps';
@@ -307,6 +309,20 @@ export function LibraryView({
       errorToast(t('docCreateFailed'));
     }
   };
+  const newSheet = async () => {
+    if (tab !== 'all' && tab !== 'sheet') setTab('all');
+    try {
+      // An empty workbook, opened at once: its page offers Ask Kortix and the imports.
+      const a = await create.mutateAsync({
+        folder_id: folderId,
+        title: t('untitledSheet'),
+        files: { [BLANK_WORKBOOK_FILE]: { content_base64: await blankWorkbookBase64() } },
+      });
+      router.push(artifactHref(projectId, a.artifact_id));
+    } catch {
+      errorToast(t('sheetCreateFailed'));
+    }
+  };
   // Filing is grouping only: it changes neither the App nor its `updated_at`.
   const moveApp = canWrite && mode === 'library'
     ? (app: App, target: string | null) => {
@@ -365,12 +381,18 @@ export function LibraryView({
     return () => window.removeEventListener('keydown', onKey);
   }, [hidden]);
 
-  const onDoc = canFile ? newDoc : undefined;
-  const sessionKinds = mode === 'library' && artifactsOn ? SESSION_KINDS : showsApps ? APP_ONLY : ARTIFACT_SESSION_KINDS;
-  const sessionHref = canCreate && (showsApps || artifactsOn) ? newHref : undefined;
+  // A blank doc or sheet opens in its editor: Create makes them only while the editors are on.
+  const onDoc = canFile && editorsOn ? newDoc : undefined;
+  const onSheet = canFile && editorsOn ? newSheet : undefined;
+  // Slides are an artifact kind: an agent makes them only while the editors are on.
+  const sessionKinds = (
+    mode === 'library' && artifactsOn ? SESSION_KINDS : showsApps ? APP_ONLY : ARTIFACT_SESSION_KINDS
+  ).filter((kind) => kind !== 'slides' || editorsOn);
+  const sessionHref = canCreate && (showsApps || artifactsOn) && sessionKinds.length > 0 ? newHref : undefined;
   const createProps = {
     pending: create.isPending,
     onDoc,
+    onSheet,
     onFolder: canFile ? () => setCreatingFolder(true) : undefined,
     sessionHref,
     sessionKinds,
@@ -518,7 +540,7 @@ export function LibraryView({
                   {q ? <InputGroupSearchClear className="size-7" aria-label={tCommon('clear')} onClick={() => setQ('')} /> : null}
                 </InputGroupSearch>
               ) : (
-                <Hint label={mode === 'apps' ? tApps('search') : t('search')}>
+                <Hint label={mode === 'apps' ? tApps('search') : t('search')} side="bottom">
                   <Button
                     variant="ghost"
                     size="icon-sm"
@@ -744,28 +766,31 @@ const PAGE = 'mx-auto w-full max-w-5xl px-4 md:px-10';
 const SCOPE_TABS: ArtifactListScope[] = ['all', 'mine', 'shared'];
 
 /**
- * Create: a blank doc where you are, slides, a sheet or an App (each starts a session on
+ * Create: a blank doc or sheet where you are, slides or an App (each starts a session on
  * `/apps/new`), or a folder where you are. Only what the viewer may make is listed; with
  * nothing, there is no button.
  */
 function CreateMenu({
   pending,
   onDoc,
+  onSheet,
   onFolder,
   sessionHref,
   sessionKinds,
 }: {
   pending: boolean;
   onDoc?: () => void;
+  onSheet?: () => void;
   onFolder?: () => void;
   sessionHref?: string;
-  /** What a session may make here: Slides and Sheet only where artifacts list. */
+  /** What a session may make here: Slides only where artifacts list. */
   sessionKinds: readonly (typeof SESSION_KINDS)[number][];
 }) {
   const tApps = useTranslations('appsList');
   const router = useRouter();
   if (!onDoc && !onFolder && !sessionHref) return null;
   const DocGlyph = KIND_GLYPH.doc;
+  const SheetGlyph = KIND_GLYPH.sheet;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -778,6 +803,11 @@ function CreateMenu({
         {onDoc ? (
           <DropdownMenuItem onSelect={onDoc} disabled={pending}>
             <DocGlyph /> {tApps('kind.doc')}
+          </DropdownMenuItem>
+        ) : null}
+        {onSheet ? (
+          <DropdownMenuItem onSelect={onSheet} disabled={pending}>
+            <SheetGlyph /> {tApps('kind.sheet')}
           </DropdownMenuItem>
         ) : null}
         {sessionHref
@@ -834,7 +864,7 @@ function FilterMenu({
   const value = (text: string) => <span className="text-muted-foreground ms-auto ps-6 text-xs">{text}</span>;
   return (
     <DropdownMenu>
-      <Hint label={tApps('filterLabel')}>
+      <Hint label={tApps('filterLabel')} side="bottom">
         <DropdownMenuTrigger asChild>
           <Button
             variant="ghost"
@@ -894,7 +924,7 @@ function LayoutToggle({ value, onChange }: { value: LibraryLayout; onChange: (ne
   const label = next === 'grid' ? tApps('viewGrid') : tApps('viewList');
   const Glyph = next === 'grid' ? SquaresFourIcon : ListBulletsIcon;
   return (
-    <Hint label={label}>
+    <Hint label={label} side="bottom">
       <Button variant="ghost" size="icon-sm" aria-label={label} onClick={() => onChange(next)} data-testid={`apps-view-${next}`}>
         <Glyph />
       </Button>

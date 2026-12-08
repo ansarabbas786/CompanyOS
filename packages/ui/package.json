@@ -46,6 +46,7 @@
     "./avatar": "./src/primitives/avatar.tsx",
     "./back-pill": "./src/primitives/back-pill.tsx",
     "./badge": "./src/primitives/badge.tsx",
+    "./blank-workbook": "./src/files/blank-workbook.ts",
     "./breadcrumb": "./src/primitives/breadcrumb.tsx",
     "./browser": "./src/browser/index.ts",
     "./bubble": "./src/primitives/bubble.tsx",
@@ -446,6 +447,7 @@
     "./session-panel": "./src/session/panel/index.ts",
     "./session/actions/project-session-list-helpers": "./src/session/actions/project-session-list-helpers.ts",
     "./session/actions/session-label": "./src/session/actions/session-label.ts",
+    "./session/actions/session-actions-menu": "./src/session/actions/session-actions-menu.tsx",
     "./session/composer/attachment-tiles": "./src/session/composer/attachment-tiles.tsx",
     "./session/composer/composer-agent-access": "./src/session/composer/composer-agent-access.ts",
     "./session/composer/composer-chat-input": "./src/session/composer/composer-chat-input.tsx",
@@ -684,6 +686,10 @@
       "./badge": {
         "types": "./dist/primitives/badge.d.ts",
         "import": "./dist/primitives/badge.js"
+      },
+      "./blank-workbook": {
+        "types": "./dist/files/blank-workbook.d.ts",
+        "import": "./dist/files/blank-workbook.js"
       },
       "./breadcrumb": {
         "types": "./dist/primitives/breadcrumb.d.ts",
@@ -2872,7 +2878,7 @@
     "@embedpdf/plugin-viewport": "^2.14.4",
     "@embedpdf/plugin-zoom": "^2.14.4",
     "@extend-ai/react-docx": "^0.7.5",
-    "@extend-ai/react-xlsx": "0.13.4",
+    "@extend-ai/react-xlsx": "0.24.4",
     "@glideapps/glide-data-grid": "6.0.4-alpha24",
     "@kortix/llm-catalog": "workspace:*",
     "@lezer/highlight": "1.2.3",

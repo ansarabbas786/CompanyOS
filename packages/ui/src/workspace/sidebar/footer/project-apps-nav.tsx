@@ -18,6 +18,7 @@ import {
   DropdownMenuTrigger,
 } from '../../../primitives/dropdown-menu';
 import Hint from '../../../primitives/hint';
+import { BLANK_WORKBOOK_FILE, blankWorkbookBase64 } from '../../../files/blank-workbook';
 import { KIND_GLYPH } from '../../../primitives/kind-glyphs';
 import { errorToast } from '../../../primitives/toast';
 import { useIsMobile } from '../../../internal/hooks';
@@ -110,12 +111,12 @@ export function ProjectArtifactsNavItem({ projectId }: { projectId: string }) {
   );
 }
 
-/** What the "+" makes besides a doc: each opens `/apps/new` on that kind, where the agent makes it. */
-const AGENT_KINDS = ['slides', 'sheet'] as const;
+/** What the "+" makes besides a doc and a sheet: each opens `/apps/new` on that kind, where the agent makes it. */
+const AGENT_KINDS = ['slides'] as const;
 
 /**
- * The Artifacts row's "+": the Create menu of the Artifacts page, from the sidebar. A doc opens at
- * once, empty; slides and a sheet open the composer on their kind. Rows the person cannot use are
+ * The Artifacts row's "+": the Create menu of the Artifacts page, from the sidebar. A doc and a
+ * sheet open at once, empty; slides open the composer on their kind. Rows the person cannot use are
  * left out, and with none left there is no "+". The last row opens the Artifacts page.
  */
 function ArtifactCreateMenu({ projectId, href }: { projectId: string; href: string }) {
@@ -125,8 +126,13 @@ function ArtifactCreateMenu({ projectId, href }: { projectId: string; href: stri
   const isMobile = useIsMobile();
   const { setOpenMobile } = useSidebar();
   const { create } = useArtifactMutations(projectId);
-  const canDoc = useProjectCan(projectId, PROJECT_ACTIONS.PROJECT_ARTIFACT_WRITE).allowed === true;
-  const canAgent = useProjectCan(projectId, PROJECT_ACTIONS.PROJECT_SESSION_START).allowed === true;
+  // A blank doc or sheet opens in its editor: the menu makes them only while the editors are on.
+  const editorsOn = useFeatureFlag(projectId, 'artifact_feature_flag').enabled === true;
+  const canWrite = useProjectCan(projectId, PROJECT_ACTIONS.PROJECT_ARTIFACT_WRITE).allowed === true;
+  const canDoc = editorsOn && canWrite;
+  // Slides are an artifact kind too: an agent makes them only while the editors are on.
+  const canStart = useProjectCan(projectId, PROJECT_ACTIONS.PROJECT_SESSION_START).allowed === true;
+  const canAgent = editorsOn && canStart;
   if (!canDoc && !canAgent) return null;
   const go = (to: string) => {
     if (isMobile) setOpenMobile(false);
@@ -141,7 +147,20 @@ function ArtifactCreateMenu({ projectId, href }: { projectId: string; href: stri
       errorToast(tArtifacts('docCreateFailed'));
     }
   };
+  const newSheet = async () => {
+    try {
+      // An empty workbook, opened at once: its page offers Ask Kortix and the imports.
+      const a = await create.mutateAsync({
+        title: tArtifacts('untitledSheet'),
+        files: { [BLANK_WORKBOOK_FILE]: { content_base64: await blankWorkbookBase64() } },
+      });
+      go(`${uiRoutes().artifacts(projectId)}/${a.artifact_id}`);
+    } catch {
+      errorToast(tArtifacts('sheetCreateFailed'));
+    }
+  };
   const DocGlyph = KIND_GLYPH.doc;
+  const SheetGlyph = KIND_GLYPH.sheet;
   const label = tApps('createMenu');
   return (
     <DropdownMenu>
@@ -163,6 +182,11 @@ function ArtifactCreateMenu({ projectId, href }: { projectId: string; href: stri
         {canDoc ? (
           <DropdownMenuItem onSelect={() => void newDoc()} disabled={create.isPending}>
             <DocGlyph /> {tApps('kind.doc')}
+          </DropdownMenuItem>
+        ) : null}
+        {canDoc ? (
+          <DropdownMenuItem onSelect={() => void newSheet()} disabled={create.isPending}>
+            <SheetGlyph /> {tApps('kind.sheet')}
           </DropdownMenuItem>
         ) : null}
         {canAgent

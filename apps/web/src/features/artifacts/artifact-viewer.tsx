@@ -28,6 +28,7 @@ import {
 } from '@kortix/ui/dropdown-menu';
 import { ErrorState } from '@kortix/ui/error-state';
 import Hint from '@kortix/ui/hint';
+import { KIND_GLYPH } from '@kortix/ui/kind-glyphs';
 import Loading from '@kortix/ui/loading';
 import {
   SessionParticipantStack,
@@ -63,7 +64,6 @@ import {
   XIcon,
 } from '@phosphor-icons/react';
 import { DetailSidebarToggle } from '@kortix/ui/file-viewer';
-import { KIND_GLYPH } from '@kortix/ui/kind-glyphs';
 import { useKortixComputerStore } from '@kortix/ui/internal/stores/kortix-computer-store';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -88,9 +88,10 @@ import {
   printArtifact,
   type ArtifactDownloadFormat,
 } from '@kortix/ui/artifacts';
-import { libraryHref, relativeTime } from './artifact-meta';
+import { VISIBILITY_ICON, libraryHref, relativeTime } from './artifact-meta';
 import { AskAgentSheet } from './ask-agent-sheet';
 import { DocEditor, type DocSaveStatus } from './doc-editor';
+import { SHEET_ENTRY, SheetEditor, type SheetAskRequest } from './sheet/sheet-editor';
 import { DOWNLOAD_FORMAT_ICON } from './download-format';
 import { ShareArtifactDialog } from './share-artifact-dialog';
 import { rootRem, useElementWidth } from './use-element-width';
@@ -304,7 +305,11 @@ function ArtifactViewerContent({ projectId, artifactId, onClose, sessionId, expa
   const versions = useArtifactVersions(projectId, artifactId, historyOpen || !!version);
   const viewingOld = !!artifact?.version.id;
   const canEdit = !!artifact?.can_edit && !viewingOld;
-  const isDoc = artifact?.type === 'doc';
+  // Docs and sheets open as editors only while `artifact_feature_flag` is on. Off, a doc opens as its
+  // rendered page and a sheet in the Files viewer, both read-only.
+  const editorsFlag = useFeatureFlag(projectId, 'artifact_feature_flag');
+  const editorsOn = editorsFlag.enabled === true;
+  const isDoc = editorsOn && artifact?.type === 'doc';
   // In the session that made it, that session's chat sits beside the panel: a Chat or Ask agent
   // here would open a second chat for the same work. Anywhere else it opens that session (AskAgentSheet).
   const inMakingSession = embedded && !!sessionId && artifact?.created_by_session_id === sessionId;
@@ -314,6 +319,10 @@ function ArtifactViewerContent({ projectId, artifactId, onClose, sessionId, expa
   // A real document (.pptx, .xlsx, .csv, .pdf, .docx): the Files viewer opens it.
   const fileItem = artifact ?? (listed?.type === 'file' ? listed : undefined);
   const isFile = fileItem?.type === 'file';
+  // A workbook (.xlsx, .csv, .tsv) opens in the sheet editor, laid out like a doc's page.
+  const isSheet = editorsOn && isFile && !!fileItem && SHEET_ENTRY.test(fileItem.entry);
+  /** A doc or a sheet: its own page, with the title header, Share and the chat beside it. */
+  const isPage = isDoc || isSheet;
   const fileViewUrl = artifact ? artifact.version.view_url : listed?.view_url;
   // An HTML deck is laid out for 1920 × 1080: it shows scaled to fit, never clipped.
   const isDeck = (artifact ?? preview)?.type === 'html' && (artifact ?? preview)?.kind === 'slides';
@@ -387,6 +396,9 @@ function ArtifactViewerContent({ projectId, artifactId, onClose, sessionId, expa
   const docPage = {
     titleFocus,
   };
+  /** A sheet's Ask: the words, then the selection they are about. */
+  const askAboutSheet = ({ text, range }: SheetAskRequest) =>
+    askKortix(range ? t('sheet.askSelection', { text, range }) : text);
   // A failed read with nothing to show. Only 403 and 404 mean the artifact is gone for this
   // viewer; anything else (a 5xx, the network) is worth another try.
   if (query.isError && !artifact) {
@@ -432,9 +444,11 @@ function ArtifactViewerContent({ projectId, artifactId, onClose, sessionId, expa
   }
 
   const KindGlyph = artifact ? KIND_GLYPH[artifactKind(artifact)] : null;
-  const statusText = isDoc && canEdit && docStatus !== 'saved' ? t(`docStatus.${docStatus}`) : null;
+  // Share's glyph: who can see the doc or sheet now (a lock while it is private).
+  const VisIcon = artifact ? VISIBILITY_ICON[artifact.visibility] : null;
+  const statusText = isPage && canEdit && docStatus !== 'saved' ? t(`docStatus.${docStatus}`) : null;
   // A doc this viewer may read but not change looks editable unless the header says so.
-  const viewOnly = isDoc && !!artifact && !artifact.can_edit && !viewingOld;
+  const viewOnly = isPage && !!artifact && !artifact.can_edit && !viewingOld;
   const folder = artifact
     ? artifact.path.endsWith(`/${artifact.entry}`)
       ? artifact.path.slice(0, -artifact.entry.length - 1)
@@ -498,13 +512,13 @@ function ArtifactViewerContent({ projectId, artifactId, onClose, sessionId, expa
   const moreMenu = artifact ? (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button size={embedded ? 'icon-sm' : 'icon-sm'} variant={isDoc ? 'ghost' : 'secondary'} aria-label={t('actions')}>
+        <Button size="icon-sm" variant={isPage ? 'ghost' : 'secondary'} aria-label={t('actions')}>
           <DotsThreeIcon className="size-4" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
         // A doc's menu sits right of its title: it opens under the title, not back over it.
-        align={isDoc ? 'start' : 'end'}
+        align={isPage ? 'start' : 'end'}
         onCloseAutoFocus={(e) => {
           if (!renameFromMenu.current) return;
           renameFromMenu.current = false;
@@ -512,7 +526,7 @@ function ArtifactViewerContent({ projectId, artifactId, onClose, sessionId, expa
           focusRename();
         }}
       >
-        {isDoc ? (
+        {isPage ? (
           <>
             <DropdownMenuSub onOpenChange={(open) => open && setHistoryOpen(true)}>
               <DropdownMenuSubTrigger>
@@ -549,7 +563,7 @@ function ArtifactViewerContent({ projectId, artifactId, onClose, sessionId, expa
             <SparkleIcon weight="fill" /> {t('askAgent')}
           </DropdownMenuItem>
         ) : null}
-        {isDoc ? null : (
+        {isPage ? null : (
           <DropdownMenuItem
             onSelect={() => {
               if (isFile) void fileBox.current?.requestFullscreen?.();
@@ -624,8 +638,8 @@ function ArtifactViewerContent({ projectId, artifactId, onClose, sessionId, expa
   ) : null;
 
   // A doc on the full page: its header sits over the doc column, beside the chat.
-  const docColumn = isDoc && !embedded;
-  // The chat is open beside the doc: the doc's name and menu move to the chat's header.
+  const docColumn = isPage && !embedded;
+  // The chat is open beside the doc: it is the page's first column, so it holds the sidebar toggle.
   const chatBeside = docColumn && asking && !!artifact;
   const crumbs = (
         <Breadcrumb
@@ -635,7 +649,7 @@ function ArtifactViewerContent({ projectId, artifactId, onClose, sessionId, expa
           )}
         >
           <BreadcrumbList className="min-w-0 flex-nowrap gap-1.5 sm:gap-1.5">
-            {embedded || isDoc ? null : (
+            {embedded || isPage ? null : (
               <>
                 <BreadcrumbItem className="shrink-0">
                   <BreadcrumbLink asChild>
@@ -648,7 +662,7 @@ function ArtifactViewerContent({ projectId, artifactId, onClose, sessionId, expa
                 <ArtifactFolderPath projectId={projectId} folderId={artifact?.folder_id} />
               </>
             )}
-            <BreadcrumbItem className={cn('min-w-0 gap-2', isDoc ? 'shrink' : 'flex-1')}>
+            <BreadcrumbItem className={cn('min-w-0 gap-2', isPage ? 'shrink' : 'flex-1')}>
               {/* Every artifact leads with its kind (doc, sheet, slides, page, pdf), as in the library. */}
               {KindGlyph ? <KindGlyph /> : null}
               {artifact ? (
@@ -695,7 +709,7 @@ function ArtifactViewerContent({ projectId, artifactId, onClose, sessionId, expa
                   </span>
                 </Hint>
               ) : null}
-              {isDoc && artifact ? (
+              {isPage && artifact ? (
                 <span className="flex shrink-0 items-center">{moreMenu}</span>
               ) : null}
             </BreadcrumbItem>
@@ -721,7 +735,7 @@ function ArtifactViewerContent({ projectId, artifactId, onClose, sessionId, expa
         {/* Full screen paints over the shell's floating sidebar toggle: this one takes its place,
             at the same spot (12.9px in), while the sidebar is collapsed. It renders nothing otherwise. */}
         {canExpand ? <DetailSidebarToggle className="ml-2.5 size-7" /> : null}
-        {chatBeside ? null : crumbs}
+        {crumbs}
 
         {/* The doc's save state, or that it is view only. It gives way before the actions: it
             truncates, and the actions never leave the header. A conflict's choice is above the doc. */}
@@ -741,7 +755,7 @@ function ArtifactViewerContent({ projectId, artifactId, onClose, sessionId, expa
             {t('viewOnly')}
           </span>
         ) : null}
-        {artifact && isDoc ? (
+        {artifact && isPage ? (
           <div className="ml-auto flex shrink-0 items-center gap-2">
             {people ? (
               <SessionParticipantStack
@@ -754,15 +768,18 @@ function ArtifactViewerContent({ projectId, artifactId, onClose, sessionId, expa
             <div className="flex items-center gap-1">
               {artifact.can_manage ? (
                 // A doc's two header actions keep their labels at every width; the title truncates.
-                <Button size={embedded ? 'xs' : 'sm'} variant="ghost" onClick={() => setSharing(true)}>
-                  <ShareNetworkIcon aria-hidden />
-                  {t('share')}
-                </Button>
+                // Its glyph says who can see the doc now: a lock while it is private.
+                <Hint label={t(`visibility.${artifact.visibility}`)} side="bottom">
+                  <Button size="xs" variant="ghost" onClick={() => setSharing(true)}>
+                    {VisIcon ? <VisIcon aria-hidden /> : <ShareNetworkIcon aria-hidden />}
+                    {t('share')}
+                  </Button>
+                </Hint>
               ) : null}
               {canAsk ? (
                 // One toggle: pressed while the chat is open beside the doc.
                 <Button
-                  size={embedded ? 'xs' : 'sm'}
+                  size="xs"
                   variant="ghost"
                   aria-pressed={asking}
                   onClick={() => setAsking((open) => !open)}
@@ -790,7 +807,7 @@ function ArtifactViewerContent({ projectId, artifactId, onClose, sessionId, expa
               <DropdownMenu open={historyOpen} onOpenChange={setHistoryOpen}>
                 <Hint label={`${t('history')} · ${t('editedAgo', { time: relativeTime(artifact.updated_at, locale) })}`} side="bottom">
                   <DropdownMenuTrigger asChild>
-                    <Button size={embedded ? 'icon-sm' : 'icon-sm'} variant="secondary" aria-label={t('history')}>
+                    <Button size="icon-sm" variant="secondary" aria-label={t('history')}>
                       <ClockCounterClockwiseIcon className="size-3.5" />
                     </Button>
                   </DropdownMenuTrigger>
@@ -802,7 +819,7 @@ function ArtifactViewerContent({ projectId, artifactId, onClose, sessionId, expa
               {/* A narrow header (a small window, the session panel) moves Ask AI into ⋯. */}
               {canAsk && !compact ? (
                 <Button
-                  size={embedded ? 'xs' : 'sm'}
+                  size="xs"
                   variant="secondary"
                   onClick={() => setAsking((open) => !open)}
                   aria-expanded={asking}
@@ -816,7 +833,7 @@ function ArtifactViewerContent({ projectId, artifactId, onClose, sessionId, expa
               {downloads.length === 1 ? (
                 <Hint label={downloadLabel(downloads[0]!)} side="bottom">
                   <Button
-                    size={compact ? (embedded ? 'icon-sm' : 'icon-sm') : embedded ? 'xs' : 'sm'}
+                    size={compact ? 'icon-sm' : 'xs'}
                     variant="secondary"
                     aria-label={compact ? t('download') : undefined}
                     onClick={() => runDownload(downloads[0]!)}
@@ -829,7 +846,7 @@ function ArtifactViewerContent({ projectId, artifactId, onClose, sessionId, expa
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
-                      size={compact ? (embedded ? 'icon-sm' : 'icon-sm') : embedded ? 'xs' : 'sm'}
+                      size={compact ? 'icon-sm' : 'xs'}
                       variant="secondary"
                       aria-label={compact ? t('download') : undefined}
                     >
@@ -857,7 +874,7 @@ function ArtifactViewerContent({ projectId, artifactId, onClose, sessionId, expa
                 compact ? (
                   <Hint label={t('share')} side="bottom">
                     <Button
-                      size={embedded ? 'icon-sm' : 'icon-sm'}
+                      size="icon-sm"
                       variant="secondary"
                       aria-label={t('share')}
                       onClick={() => setSharing(true)}
@@ -867,7 +884,7 @@ function ArtifactViewerContent({ projectId, artifactId, onClose, sessionId, expa
                   </Hint>
                 ) : (
                   <Button
-                    size={embedded ? 'xs' : 'sm'}
+                    size="xs"
                     variant="secondary"
                     onClick={() => setSharing(true)}
                   >
@@ -912,7 +929,7 @@ function ArtifactViewerContent({ projectId, artifactId, onClose, sessionId, expa
               </Hint>
             )}
             <Hint label={t('close')} side="bottom">
-              <Button size={embedded ? 'icon-sm' : 'icon-sm'} variant="ghost" aria-label={t('close')} onClick={onClose}>
+              <Button size="icon-sm" variant="ghost" aria-label={t('close')} onClick={onClose}>
                 <XIcon className="size-3.5" />
               </Button>
             </Hint>
@@ -982,7 +999,7 @@ function ArtifactViewerContent({ projectId, artifactId, onClose, sessionId, expa
         open={asking && !!artifact}
         onOpenChange={setAsking}
         size="lg"
-        side={isDoc ? 'start' : 'end'}
+        side={isPage ? 'start' : 'end'}
         className="h-auto min-h-0 flex-1"
       >
         <SplitSheetMain className={docColumn ? 'flex flex-col' : 'flex'}>
@@ -994,10 +1011,28 @@ function ArtifactViewerContent({ projectId, artifactId, onClose, sessionId, expa
             </>
           ) : null}
           <div className="flex min-h-0 min-w-0 flex-1">
-            {!artifact && !preview && !isFile ? (
+            {/* Until the flag is read, neither the editor nor the read-only view flashes. */}
+            {(!artifact && !preview && !isFile) || editorsFlag.isLoading ? (
               <div className="grid flex-1 place-items-center">
                 <Loading className="size-4" />
               </div>
+            ) : isSheet ? (
+              artifact ? (
+                <SheetEditor
+                  key={docKey}
+                  projectId={projectId}
+                  artifact={artifact}
+                  editable={canEdit}
+                  onStatus={setDocStatus}
+                  onReload={reloadDoc}
+                  onAsk={askAboutSheet}
+                  chatOpen={asking}
+                />
+              ) : (
+                <div className="grid flex-1 place-items-center">
+                  <Loading className="size-4" />
+                </div>
+              )
             ) : isFile && fileViewUrl && fileItem ? (
               // `fileBox` is the full screen target: the viewer and its slide controls, together.
               <div ref={fileBox} className="bg-background relative min-w-0 flex-1">
@@ -1053,16 +1088,9 @@ function ArtifactViewerContent({ projectId, artifactId, onClose, sessionId, expa
           <AskAgentSheet
             projectId={projectId}
             artifact={artifact}
-            request={isDoc ? askRequest : null}
-            onAsk={isDoc ? askKortix : undefined}
-            heading={
-              chatBeside ? (
-                <div className="flex min-w-0 flex-1 items-center gap-1">
-                  <SidebarToggle />
-                  {crumbs}
-                </div>
-              ) : undefined
-            }
+            request={isPage ? askRequest : null}
+            onAsk={isPage ? askKortix : undefined}
+            leading={chatBeside ? <SidebarToggle /> : undefined}
             onAgentWork={() => void query.refetch()}
           />
         ) : null}
