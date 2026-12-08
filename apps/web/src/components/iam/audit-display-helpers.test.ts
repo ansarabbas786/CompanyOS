@@ -50,6 +50,7 @@ describe('audit HTTP route registry', () => {
   });
 
   test('uses specific labels for common audit routes', () => {
+    expect(describeAuditAction('POST /v1/billing/trial', testUiTranslator).title).toBe('Started billing trial');
     expect(
       describeAuditAction(`GET /v1/accounts/${UID}/audit/webhooks`, testUiTranslator).title,
     ).toBe('Listed audit webhooks');
