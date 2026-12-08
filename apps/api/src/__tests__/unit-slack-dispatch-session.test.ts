@@ -20,7 +20,7 @@ function fakeSessionRow(sessionId: string): ProjectSessionRow {
     projectId: 'proj-1',
     branchName: 'session/test',
     baseRef: 'main',
-    sandboxProvider: 'daytona',
+    sandboxProvider: 'platinum',
     sandboxId: null,
     sandboxUrl: null,
     runtimeSessionId: null,
@@ -36,6 +36,7 @@ function fakeSessionRow(sessionId: string): ProjectSessionRow {
     initiatorId: null,
     spaceId: null,
     groupId: null,
+    reachedByOthersAt: null,
     secretsAllowlist: null,
     requiredConnectors: null,
     connectorBindingsInheritUnbound: false,
@@ -81,7 +82,6 @@ mock.module('../iam', () => ({
   assertAuthorized: async () => {},
   filterAccessibleObjects: async (_actor: unknown, _p: string, _t: string, ids: readonly string[]) => accessibleAgents ? [...ids] : [],
   unscopedResourceIds: async (_p: string, _t: string, ids: readonly string[]) => [...ids],
-  hasAnyResourceGrants: async () => false,
 }));
 
 const realGit = await import('../projects/git');

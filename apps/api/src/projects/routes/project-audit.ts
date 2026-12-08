@@ -466,6 +466,9 @@ export function registerProjectAuditRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/audit',
+      operationId: 'audit.events.list',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_MEMBERS_MANAGE,
+      'x-kortix-exposure': 'agent',
       tags: ['projects'],
       summary: 'List canonical project audit events',
       ...auth,
@@ -583,6 +586,9 @@ export function registerProjectAuditRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/sessions/{sessionId}/audit/events',
+      operationId: 'sessions.audit.events.ingest',
+      'x-kortix-action': 'none',
+      'x-kortix-exposure': 'internal',
       tags: ['sessions'],
       summary: 'Ingest an idempotent runtime audit batch',
       ...auth,
@@ -727,6 +733,9 @@ export function registerProjectAuditRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/sessions/{sessionId}/audit',
+      operationId: 'sessions.audit.list',
+      'x-kortix-action': PROJECT_ACTIONS.PROJECT_SESSION_READ,
+      'x-kortix-exposure': 'agent',
       tags: ['sessions'],
       summary: 'List audit events of a session',
       ...auth,
@@ -777,11 +786,13 @@ export function registerProjectAuditRoutes(): void {
         projectId,
         PROJECT_ACTIONS.PROJECT_SESSION_READ,
       );
+      // A read of what the session did: account session oversight opens it.
       const visible = await loadVisibleSession(
         loaded,
         sessionId,
         callerKortixSessionId(c),
         callerKortixSessionId(c),
+        { oversight: true },
       );
       if (!visible) return c.json({ error: 'Not found' }, 404);
       // The historical trail is Enterprise (`auditAccess`), but this endpoint is

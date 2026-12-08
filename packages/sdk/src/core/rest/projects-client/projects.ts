@@ -1,3 +1,4 @@
+import type { WorkspaceRegionId } from './workspace-region';
 import type { WorkspaceGitSource } from './git-hosting';
 // Projects — project CRUD, detail, feature flags, onboarding.
 
@@ -88,6 +89,7 @@ export type FeatureFlagKey =
   | 'config_releases'
   /** @deprecated Graduated — every governed agent authorizes as itself; there is no switch. Removed in the next major. */
   | 'agent_principal'
+  /** "US sandboxes": the workspace's sandboxes and Files run in the United States. The same choice as `getWorkspaceRegion` / `setWorkspaceRegion`. */
   | 'us_region'
   | 'event_triggers'
   /** @deprecated Graduated 2026-11-06 — notifications (the inbox, push, session watch, alerts, per-kind notification settings) are on for every project. The API sends `true` for every project, so `useFeatureFlag(id, 'notification_center')` reports `enabled: true`. Removed in the next major. */
@@ -168,10 +170,18 @@ export type FeatureFlagKey =
   | 'agent_vault'
   /** Kortix Agentic Payments: payment cards for agents with limits and a ledger. Work in progress, off by default. */
   | 'agent_payments'
+  /** Platinum browser: agents browse in a Platinum browser a person can watch and take over, through the Browser connector. Work in progress, off by default. */
+  | 'platinum_browser'
+  /** Library: Apps and artifacts in one page at /apps, with a tab per kind and shared folders. Client-only, off by default. */
+  | 'library'
+  /** @deprecated Graduated 2026-12-07 — the desktop app's title bar holds the sidebar toggle with Back and Forward for every project. The API sends `true` for every project, so `useFeatureFlag(id, 'desktop_toolbar')` reports `enabled: true`. Removed in the next major. */
+  | 'desktop_toolbar'
+  /** Untrusted sessions: a session that read a message from someone outside the workspace (an email, a Telegram or Discord message) asks a person before every write and cannot reach secrets, keys, members or billing. Off by default. */
+  | 'untrusted_sessions'
   /** @deprecated Withdrawn — agents messaging people left the product. The API no longer lists, resolves, or accepts it. Removed in the next major. */
   | 'human_messaging';
 
-/** The keys of {@link FeatureFlagKey} that are no flag: the API never sends them, or (`llm_gateway`, `session_log`, `session_log_restore`, `pi_harness`, `genui`, `meta_agent`, `notification_center`, `pooled_provider_secrets`, `secrets_egress`) sends a constant `true`, or (`volumes`, `drives`, `artifacts`) sends whether the platform stores a Drive, or (`workspace_volume`) sends whether new sessions get a /workspace volume, or (`chrome`) sends whether the platform serves Kortix in Chrome, or (`artifact_comments`) sends a constant `false`. */
+/** The keys of {@link FeatureFlagKey} that are no flag: the API never sends them, or (`llm_gateway`, `session_log`, `session_log_restore`, `pi_harness`, `genui`, `meta_agent`, `notification_center`, `pooled_provider_secrets`, `secrets_egress`, `desktop_toolbar`) sends a constant `true`, or (`volumes`, `drives`, `artifacts`) sends whether the platform stores a Drive, or (`workspace_volume`) sends whether new sessions get a /workspace volume, or (`chrome`) sends whether the platform serves Kortix in Chrome, or (`artifact_comments`) sends a constant `false`. */
 type GraduatedFeatureFlagKey =
   | 'agent_tunnel'
   | 'marketplace'
@@ -203,6 +213,7 @@ type GraduatedFeatureFlagKey =
   | 'notification_center'
   | 'pooled_provider_secrets'
   | 'secrets_egress'
+  | 'desktop_toolbar'
   | 'artifacts'
   | 'artifact_comments'
   | 'workspace_volume'
@@ -244,6 +255,9 @@ export const FEATURE_FLAG_KEYS: readonly FeatureFlagKey[] = [
   'change_request_lifecycle',
   'agent_vault',
   'agent_payments',
+  'platinum_browser',
+  'library',
+  'untrusted_sessions',
 ] as const;
 
 /**
@@ -696,6 +710,15 @@ export interface ProvisionProjectInput {
    * invalid_data_boundary`.
    */
   data_boundary?: 'eu' | null;
+  /**
+   * Where the new workspace's Files and sessions run: `'eu'` or `'us'`
+   * (`listWorkspaceRegions()` lists what the deployment offers). Absent or
+   * null: the deployment default. A region not offered answers `400
+   * invalid_region`; `'us'` with `data_boundary: 'eu'` answers `403
+   * data_boundary`. Changes later only until the workspace has Files or
+   * sessions (`setWorkspaceRegion`).
+   */
+  region?: WorkspaceRegionId | null;
   /** Seed the managed repo with the Kortix starter so sessions can boot. */
   seed_starter?: boolean;
   /** Default branch for the newly-created managed repo. Omit to accept the
@@ -1059,7 +1082,18 @@ export const PROVISION_STREAM_UNTERMINATED_CODE = 'provision_stream_unterminated
  * transport, even though it can on the plain `provisionProject` path.
  */
 export type ProvisionStreamEvent =
-  | { type: 'phase'; phase: ProvisionPhase }
+  | {
+      type: 'phase';
+      phase: ProvisionPhase;
+      /**
+       * Set on every phase after the create passed its replay and one-project
+       * checks: the account and the project id it creates, known before the
+       * repository exists. The create finishes even when the client stops
+       * reading then. Absent on `validating`, on a replay and on an older API.
+       */
+      account_id?: string;
+      project_id?: string;
+    }
   | { type: 'done'; project: KortixProject }
   | { type: 'error'; error: string; code?: string; status?: number };
 
@@ -1254,8 +1288,8 @@ export async function updateExperimentalFeature(
 
 /**
  * The durable provider-migration transition the API returns on the PATCH prepare
- * branch (a switch to a different, non-default enabled provider — e.g.
- * Daytona→Platinum) and that {@link getWorkspaceSandboxProviderTransition} polls.
+ * branch (a switch to a different, non-default enabled provider) and that
+ * {@link getWorkspaceSandboxProviderTransition} polls.
  * Distinguished from a plain project by `kind:'preparation'`. The switch does NOT
  * flip the active provider synchronously; the target image is built + verified
  * first, then activated, and the client polls until a terminal `status`.
@@ -1446,7 +1480,13 @@ export async function setWorkspaceOnboardingProfile(projectId: string, profile: 
 export const setProjectOnboardingProfile = setWorkspaceOnboardingProfile;
 
 export async function archiveWorkspace(projectId: string) {
-  return unwrap(await backendApi.delete<{ ok: boolean }>(`/workspaces/${projectId}`));
+  return unwrap(await backendApi.delete<{
+    ok: boolean;
+    deleted?: boolean;
+    archived?: boolean;
+    repo_deleted?: boolean;
+    deletion_scheduled_for?: string | null;
+  }>(`/workspaces/${projectId}`));
 }
 
 /** @deprecated Use `archiveWorkspace`. Kept permanently. */

@@ -1,11 +1,25 @@
 'use client';
 
 import { getProjectSession, getSandboxUrlForExternalId, readBlob, readFile } from '@kortix/sdk';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 
 import { type FileOwner, fileOwnerScope } from '../../internal/stores/file-preview-store';
 import type { FileSource } from '../viewer/file-source';
+import { keepBlobIfUnchanged } from './hooks/blob-identity';
+
+/** The query key prefix of every read of `owner`'s files, text and bytes. */
+export function sessionFilesKey({ projectId, sessionId }: FileOwner): readonly unknown[] {
+  return ['session-file', projectId, sessionId];
+}
+
+/** The query key of `owner`'s bytes at `path`. */
+export function sessionBlobKey(owner: FileOwner, path: string | null): readonly unknown[] {
+  return [...sessionFilesKey(owner), 'blob', path];
+}
+
+/** No owner: `useSessionFileSource` still runs (hooks run every render) but a null path never reads. */
+export const NO_OWNER: FileOwner = { projectId: '', sessionId: '' };
 
 /** Read-only live bytes from an explicit session. Never starts or adopts its runtime. */
 export function useSessionFileSource(owner: FileOwner): FileSource {
@@ -25,7 +39,7 @@ export function useSessionFileSource(owner: FileOwner): FileSource {
       bytesOnly: true,
       editablePreview: false,
       useFileContent: (path) => useQuery({
-        queryKey: ['session-file', projectId, sessionId, 'text', path],
+        queryKey: [...sessionFilesKey({ projectId, sessionId }), 'text', path],
         queryFn: async () => {
           if (!path) throw new Error('No file selected.');
           return readFile(path, await runtimeUrl());
@@ -34,11 +48,15 @@ export function useSessionFileSource(owner: FileOwner): FileSource {
         retry: false,
       }),
       useBinaryBlob: (path) => {
+        const queryClient = useQueryClient();
+        const queryKey = sessionBlobKey({ projectId, sessionId }, path);
         const query = useQuery({
-          queryKey: ['session-file', projectId, sessionId, 'blob', path],
+          queryKey,
           queryFn: async () => {
             if (!path) throw new Error('No file selected.');
-            return readBlob(path, await runtimeUrl());
+            // Same bytes keep the same Blob, so a refetch redraws nothing and a
+            // digest check of these bytes runs once.
+            return keepBlobIfUnchanged(queryClient.getQueryData<Blob>(queryKey), await readBlob(path, await runtimeUrl()));
           },
           enabled: !!path,
           retry: false,

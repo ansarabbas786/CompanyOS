@@ -500,6 +500,7 @@ const SESSION_TABLES: Record<string, 'purged' | 'scrubbed' | `kept: ${string}`> 
   'bot_inbox_items.session_id': 'purged',
   'bot_runs.session_id': 'scrubbed',
   'bot_runs.parent_session_id': 'kept: an id',
+  'browser_account_runs.session_id': 'kept: an id', // a Browser account run: ids and times, no session content
   'session_logs.session_id': 'purged',
   'session_log_threads.session_id': 'purged',
   'session_log_messages.session_id': 'purged',
@@ -529,6 +530,7 @@ const SESSION_TABLES: Record<string, 'purged' | 'scrubbed' | `kept: ${string}`> 
   'audit_session_sequences.session_id': 'kept: audit trail',
   'tunnel_audit_logs.session_id': 'kept: audit trail',
   'provider_events.session_id': 'kept: provider operations, no content',
+  'session_timings.session_id': 'kept: step timings and ids, no content, deleted after 90 days',
   'session_sandbox_identities.session_id': 'kept: verified provider/session ids for surviving Files history, no content',
   'session_sandboxes.session_id': 'kept: the box record, no content',
   'account_session_activity.session_id': 'kept: a login session, not a project session',

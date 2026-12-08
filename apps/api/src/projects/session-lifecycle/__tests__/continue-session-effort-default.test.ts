@@ -29,7 +29,7 @@ mock.module('../../../config', () => ({
   ...realConfig,
   config: { KORTIX_URL: 'https://kortix.test' },
   SANDBOX_VERSION: 'test',
-  KNOWN_PROVIDERS: ['platinum', 'daytona'],
+  KNOWN_PROVIDERS: ['platinum'],
 }));
 
 mock.module('../../../shared/db', () => ({
@@ -105,6 +105,9 @@ mock.module('../../lib/on-behalf-of', () => ({
     input.source?.startsWith('trigger:') ? null : undefined,
   clearSessionOnBehalfOfForPrompt: async () => true,
   bindSessionTurnIdentity: async () => true,
+  markSessionReachedByTurn: async () => false,
+  dropCreatorFoldersOfMarkedSession: async () => undefined,
+  deliveryAuthorSessions: () => [],
 }));
 
 mock.module('../actor', () => ({

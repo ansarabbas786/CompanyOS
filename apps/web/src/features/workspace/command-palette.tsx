@@ -67,7 +67,7 @@ import {
 } from '@kortix/ui/workspace';
 import { paletteRowPermitted } from '@/features/workspace/command-palette-visibility';
 import { useAppsRowVisible } from '@kortix/ui/workspace/sidebar/footer/project-apps-nav';
-import { ChannelGlyph, useMemoryPageHref } from '@kortix/ui/workspace';
+import { ChannelGlyph, useMemoryPageHref, useWorkspaceMemory } from '@kortix/ui/workspace';
 import { ModelCapabilityIcons } from '@kortix/ui/customize/sections/llm-provider/model-capability-icons';
 import { modelIdAddsInformation } from '@/features/workspace/model-id-display';
 import {
@@ -1187,11 +1187,12 @@ export function CommandPalette() {
   // per-project feature flags this gates on.
   const { flags: projectFlags } = useFeatureFlags(open ? projectId : null);
 
-  // Memory pages (`chat`): the server's search, at 2 characters
+  // Memory pages (`chat` or `config_volume`): the server's search, at 2 characters
   // or more. Hits of an older query stay in the hook while the next loads, so
   // a query cut below 2 characters shows none.
   const tMemory = useTranslations('spaces.memory');
-  const memoryOn = open && !!projectId && projectFlags.chat === true && page === 'root';
+  const workspaceMemory = useWorkspaceMemory(open ? projectId : null).search;
+  const memoryOn = open && !!projectId && workspaceMemory && page === 'root';
   const memorySearch = useProjectMemorySearch(
     projectId ?? '',
     { q: debouncedQuery, limit: 5 },
@@ -1442,6 +1443,7 @@ export function CommandPalette() {
       if (item.requiresRuntime && !runtimeSupports(runtimeCapabilities, item.requiresRuntime)) continue;
       if (item.requiresProject && !projectId) continue;
       if (item.requiresFlag && !projectFlags[item.requiresFlag]) continue;
+      if (item.hiddenByFlag && projectFlags[item.hiddenByFlag]) continue;
       // Channels replace New session: a thread starts from a channel's composer.
       if (item.id === 'new-session' && projectFlags.chat) continue;
       // Token substitution. An href that still holds an UNRESOLVED token after

@@ -10,6 +10,8 @@ import { SessionApprovalPrompt } from '../prompts/session-approval-prompt';
 import { SessionConnectRequestsProvider } from '../prompts/session-connect-card';
 import { childSessionHref } from '../tool/tools/session-spawn-urls';
 import { SessionPermissionPrompt } from '../prompts/session-permission-prompt';
+import { NeedsInputStatus } from '../prompts/needs-input-status';
+import { ScrollToLatestButton, type ScrollToLatestStatus } from './scroll-to-latest-button';
 import { useSessionWallpaperLayer } from '../panel/session-wallpaper-layer';
 import { useTranslations } from '../../i18n';
 import { errorMessageOf, isDeliveredButDisconnected } from '../../internal/lib/delivered-but-disconnected';
@@ -46,7 +48,6 @@ import {
 } from '@kortix/sdk/react';
 import {
   ArrowBendUpLeftIcon,
-  CaretDownIcon,
   StackIcon as Layers,
 } from '@phosphor-icons/react';
 import { m } from 'motion/react';
@@ -238,7 +239,7 @@ import { openTabAndNavigate, useTabStore } from '../../internal/stores/tab-store
 import { projectSessionHref } from '../../internal/lib/navigation/session-href';
 import { type Command, type PermissionRequest, type QuestionRequest, getRetryInfo } from '../../internal/session-types';
 import { useModelPricingLookup } from '../../internal/lib/model-pricing';
-import { isAbortError, latestPromptModel, SESSION_NOTICE, turnEndNotice } from '@kortix/sdk';
+import { isAbortError, latestPromptModel, observeReplyTiming, SESSION_NOTICE, startReplyTiming, turnEndNotice } from '@kortix/sdk';
 import {
   failureShownByTurn,
   failurePredatesModelChange,
@@ -806,6 +807,10 @@ export function SessionChat({
   });
   const loaded = fullTexts.key === historyKey ? fullTexts : { key: historyKey, texts: NO_FULL_TEXTS, state: {} };
   const messages: SessionLogMessage[] | undefined = thread?.messages.length ? thread.messages : undefined;
+  // Time to first output as the person sees it: a timed send reports once its reply shows content.
+  useEffect(() => {
+    if (projectSessionId) observeReplyTiming(projectSessionId, messages);
+  }, [projectSessionId, messages]);
   // The thread for handlers that read it at call time (the optimistic answers cache).
   const threadRef = useRef(thread);
   useLayoutEffect(() => {
@@ -874,7 +879,12 @@ export function SessionChat({
     projectId: projectId ?? (scopeProjectId || undefined),
   });
   const { data: commands } = useRuntimeCommands();
-  const { data: providers, isLoading: providersLoading } = useRuntimeProviders();
+  const {
+    data: providers,
+    isLoading: providersLoading,
+    isError: providersFailed,
+    refetch: refetchProviders,
+  } = useRuntimeProviders();
   const { data: allSessions } = useRuntimeSessions();
   const { data: config } = useRuntimeConfig();
   const projectConfig = useProjectConfig(projectId);
@@ -2010,11 +2020,15 @@ export function SessionChat({
   }, [activePendingQuestion?.id, smoothScrollToAbsoluteBottom]);
   const [renderedQuestion, setRenderedQuestion] = useState<QuestionRequest | null>(null);
   const [questionPromptVisible, setQuestionPromptVisible] = useState(false);
-  // A connector call waiting on a decision docks onto the composer the way a
-  // question does (`SessionApprovalPrompt` reports it).
-  const [approvalDocked, setApprovalDocked] = useState(false);
-  // My Kortix asking to give a colleague access docks the same way.
-  const [accessDocked, setAccessDocked] = useState(false);
+  // A connector approval and a colleague-access ask sit at the end of the
+  // transcript like the question; each reports when it is on screen, so the
+  // end comes into view once when one arrives.
+  const [approvalShown, setApprovalShown] = useState(false);
+  const [accessShown, setAccessShown] = useState(false);
+  const decisionShown = approvalShown || accessShown || pendingPermissions.length > 0;
+  useEffect(() => {
+    if (decisionShown) smoothScrollToAbsoluteBottom();
+  }, [decisionShown, smoothScrollToAbsoluteBottom]);
   const questionPromptTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     const nextQuestion = activePendingQuestion;
@@ -2122,6 +2136,27 @@ export function SessionChat({
     // The raw SSE slot: any status but idle (busy, retry).
     rawSlotBusy: !!sessionStatus && sessionStatus.type !== 'idle',
   });
+  // What the scroll-to-latest button says while the reader is scrolled up.
+  // A live ask (the run is blocked on it) outranks the work streaming below;
+  // a parked question only shows once nothing else is going on.
+  const scrollToLatestQuestion = liveQuestions[0] ?? (lastTurnWorking ? null : activePendingQuestion);
+  const scrollToLatestStatus: ScrollToLatestStatus = liveQuestions.length
+    ? 'question'
+    : livePermissions.length
+      ? 'permission'
+      : lastTurnWorking
+        ? 'working'
+        : scrollToLatestQuestion
+          ? 'question'
+          : pendingPermissions.length || approvalShown
+            ? 'permission'
+            : accessShown
+              ? 'access'
+              : 'idle';
+  // Every live ask counts toward "Answer # questions", not only the first.
+  const scrollToLatestQuestionCount = liveQuestions.length
+    ? Math.max(1, liveQuestions.reduce((total, ask) => total + ask.questions.length, 0))
+    : (scrollToLatestQuestion?.questions.length ?? 1);
   /**
    * The prompts the server still holds in its inbox, in queue order: their
    * turns render after the transcript and the agent is provably not on them
@@ -3351,6 +3386,7 @@ export function SessionChat({
             if (!projectId || !projectSessionId) {
               throw new Error('This session has no project — cannot queue a prompt');
             }
+            const requestAtMs = Date.now();
             const created = await promptInbox.enqueue({
               placement,
               ...(delivery ? { delivery } : {}),
@@ -3381,6 +3417,15 @@ export function SessionChat({
                 'This prompt was refused — its earlier delivery already failed. Edit it and send again.',
               );
             }
+            // The server holds the prompt: time its reply from the Enter key.
+            startReplyTiming({
+              projectId,
+              sessionId: projectSessionId,
+              messageId: created.message_id,
+              enterAtMs: sentAtMs,
+              requestAtMs,
+              messages: threadRef.current?.messages,
+            });
             // The server has the prompt. From here — and NOT before — a
             // `GET .../turn` read is able to see it, so one is allowed to answer
             // for it. `useSessionPrompts` raises the inbox floor at the same
@@ -4327,62 +4372,6 @@ export function SessionChat({
     ],
   );
 
-  const chatInputSlot = useMemo(
-    () => (
-      <>
-        {/* Connector actions a policy gated for approval — pauses the run
-            until the human decides. Self-hides when nothing's pending. */}
-        <SessionApprovalPrompt onDockedChange={setApprovalDocked} />
-        {/* My Kortix asks to start a colleague with extra connectors or
-            secrets. Self-hides when nothing's pending. */}
-        <SessionAccessPrompt projectId={projectId ?? ''} asks={accessAsks} onDockedChange={setAccessDocked} />
-        {/* Runtime tool permissions (bash/edit/…) awaiting a decision —
-            the turn is blocked inside the runtime and resumes the moment
-            a reply lands. Self-hides when nothing's pending. */}
-        <SessionPermissionPrompt
-          sessionId={sessionId}
-          agentName={sessionScopeAgentName}
-          permissions={pendingPermissions}
-          onReply={handlePermissionReply}
-        />
-        {renderedQuestion ? (
-          <div
-            className={cn(
-              'w-full overflow-hidden transition-[max-height,opacity,transform] ease-in-out',
-              questionPromptVisible
-                ? 'duration-slow max-h-130 translate-y-0 opacity-100'
-                : 'duration-slow pointer-events-none max-h-0 -translate-y-1 opacity-0',
-            )}
-          >
-            <QuestionPrompt
-              key={`${renderedQuestion.id}:${questionRetries[renderedQuestion.id] ?? 0}`}
-              ref={questionPromptRef}
-              request={renderedQuestion}
-              onReply={handleQuestionReply}
-              onDiscuss={(text) => handleSend(text, undefined, undefined, undefined, { delivery: 'steer' })}
-              onReject={handleQuestionReject}
-              onActionChange={handleQuestionActionChange}
-            />
-          </div>
-        ) : null}
-      </>
-    ),
-    [
-      projectId,
-      accessAsks,
-      sessionId,
-      sessionScopeAgentName,
-      pendingPermissions,
-      handlePermissionReply,
-      renderedQuestion,
-      questionRetries,
-      questionPromptVisible,
-      handleQuestionReply,
-      handleSend,
-      handleQuestionReject,
-      handleQuestionActionChange,
-    ],
-  );
 
   // The rewound-path notice lives on the composer toolbar, beside send/stop —
   // send is what commits the path, so the control sits at the moment of
@@ -5243,6 +5232,56 @@ export function SessionChat({
                             className={turns.length === 0 || transcriptRows ? '' : 'mt-12'}
                           />
                         )}
+                        {/* The agent's question: the last item of the transcript,
+                            where the reply it waits for would land. The chat input
+                            under the transcript stays plain and asks about it. */}
+                        {renderedQuestion ? (
+                          <div
+                            className={cn(
+                              'mt-6 w-full transition-[opacity,transform] ease-out',
+                              questionPromptVisible
+                                ? 'duration-normal translate-y-0 opacity-100'
+                                : 'duration-normal pointer-events-none translate-y-1 opacity-0',
+                            )}
+                          >
+                            <NeedsInputStatus />
+                            <QuestionPrompt
+                              key={`${renderedQuestion.id}:${questionRetries[renderedQuestion.id] ?? 0}`}
+                              ref={questionPromptRef}
+                              request={renderedQuestion}
+                              onReply={handleQuestionReply}
+                              onDiscuss={(text) => handleSend(text, undefined, undefined, undefined, { delivery: 'steer' })}
+                              onReject={handleQuestionReject}
+                              onActionChange={handleQuestionActionChange}
+                            />
+                          </div>
+                        ) : null}
+                        {/* Decisions the run waits on sit with the question, at the
+                            transcript's end. Each card hides itself when nothing
+                            is pending; `empty:hidden` drops its frame with it. */}
+                        {/* The approval card stays mounted to report when it has an
+                            ask; its status line and frame show only then. */}
+                        <div className={cn('w-full', approvalShown ? 'mt-6' : 'hidden')}>
+                          {approvalShown ? <NeedsInputStatus ask="approval" /> : null}
+                          <div className={cn(approvalShown && 'bg-background rounded-lg border')}>
+                            <SessionApprovalPrompt onDockedChange={setApprovalShown} />
+                          </div>
+                        </div>
+                        <div className="mt-6 w-full empty:hidden">
+                          <SessionAccessPrompt
+                            projectId={projectId ?? ''}
+                            asks={accessAsks}
+                            onDockedChange={setAccessShown}
+                          />
+                        </div>
+                        <div className="mt-6 w-full empty:hidden">
+                          <SessionPermissionPrompt
+                            sessionId={sessionId}
+                            agentName={sessionScopeAgentName}
+                            permissions={pendingPermissions}
+                            onReply={handlePermissionReply}
+                          />
+                        </div>
                       </ToolActivateContext.Provider>
                     </SessionOutcomesProvider>
 
@@ -5358,29 +5397,13 @@ export function SessionChat({
                 />
               )}
 
-              <div
-                className={cn(
-                  'absolute inset-x-0 bottom-4 z-20 flex justify-center',
-                  !showScrollButton && 'pointer-events-none',
-                )}
-              >
-                <Button
-                  variant="outline"
-                  size="icon-md"
-                  aria-label={tQueue('scrollToBottom')}
-                  aria-hidden={!showScrollButton}
-                  tabIndex={showScrollButton ? undefined : -1}
-                  className={cn(
-                    'hit-area-2 bg-background hover:bg-muted rounded-full',
-                    'transition-[opacity,scale] ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.96] motion-reduce:scale-100 motion-reduce:transition-opacity',
-                    showScrollButton
-                      ? 'duration-normal scale-100 opacity-100'
-                      : 'duration-fast scale-[0.97] opacity-0',
-                  )}
+              <div className="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex justify-center">
+                <ScrollToLatestButton
+                  visible={showScrollButton}
+                  status={scrollToLatestStatus}
+                  questionCount={scrollToLatestQuestionCount}
                   onClick={smoothScrollToAbsoluteBottom}
-                >
-                  <CaretDownIcon className="size-4" />
-                </Button>
+                />
               </div>
             </div>
           )}
@@ -5477,6 +5500,7 @@ export function SessionChat({
                 providers={providers}
                 modelRequired
                 modelsLoading={providersLoading}
+                onRetryModels={providersFailed && !providers ? refetchProviders : undefined}
                 onContextClick={handleContextClick}
                 onCompactClick={runtimeCanCompact ? handleCompactClick : undefined}
                 quoteRequests={quoteRequests}
@@ -5490,14 +5514,12 @@ export function SessionChat({
                 lockForApproval={runtimePermissionLocksComposer(livePermissions.length, isBusy)}
                 onCustomAnswer={handleCustomAnswer}
                 questionButtonLabel={renderedQuestion ? questionAction.label : null}
-                questionActive={!!renderedQuestion || approvalDocked || accessDocked}
                 // A docked question's answers are given in its card; the
                 // composer asks the agent about it (`QuestionPrompt` `onDiscuss`).
                 questionPlaceholder={questionLock ? tQuestionPrompt('clarifyPlaceholder') : null}
                 questionCanAct={questionAction.canAct}
                 onQuestionAction={handleQuestionAction}
                 aboveSlot={chatAboveSlot}
-                inputSlot={chatInputSlot}
                 toolbarSlot={chatToolbarSlot}
                 underbarSlot={chatUnderbarSlot}
                 // The shell can now render on a cached transcript alone, i.e. before

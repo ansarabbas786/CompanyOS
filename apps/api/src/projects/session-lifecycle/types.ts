@@ -16,6 +16,7 @@ export type SessionInvocationSource =
   | 'teams'
   | 'discord'
   | 'phone'
+  | 'imessage'
   | 'trigger:webhook'
   | 'trigger:cron'
   | 'trigger:manual'
@@ -30,6 +31,8 @@ export type SessionInvocationSource =
   | 'system:approval-resume'
   | 'system:secret-submitted'
   | 'system:connector-connected'
+  /** The person finished (or the wait ended for) the step the agent asked of them in its browser (`request_human`, connectors/kortix-agent/browser/handoff.ts). */
+  | 'system:browser-request'
   /** A change request the session opened was merged (`projects/lib/change-request-triggers.ts`). */
   | 'system:cr-merged'
   /** A change request the session opened closed after 7 days without activity (`projects/change-request-expiry.ts`). */
@@ -38,6 +41,8 @@ export type SessionInvocationSource =
   | 'system:subagent-finished'
   /** A cross-session message (`send_message`) or its idle notice (`projects/peer-messages`). */
   | 'system:peer-message'
+  /** The session's own box: a background job it started finished, or a Monitor saw an event (`projects/task-notice.ts`). */
+  | 'system:task'
   /** The continuation of a turn a provider-originated `runtime_gone` cut short
    *  when no `continue_session` row took the turn over — the session's own
    *  initial prompt, or an unattended session's row that could not be requeued
@@ -202,6 +207,12 @@ export interface ContinueSessionCommand {
   /** Legacy plain-text form. Ignored when `parts` is present. */
   text: string;
   userId?: string | null;
+  /**
+   * Who wrote the message, when a channel delivers it: `untrusted` marks the
+   * session untrusted before the message is queued (projects/session-trust.ts).
+   * Absent: a person in the app, or the session itself.
+   */
+  senderTrust?: 'principal' | 'untrusted';
   /** The full prompt body, when the producer has one (the prompt inbox). Text-only
    *  producers keep sending `text` and get the same single-part body as before. */
   parts?: PromptPartWire[];
@@ -224,6 +235,10 @@ export interface ContinueSessionCommand {
    *  them from this turn on (`bindSessionTurnIdentity`). Set by the prompt
    *  route for a non-agent caller; absent keeps the token's identity. */
   bindTurnIdentity?: boolean;
+  /** `userId` is a person whose answer, decision or note this is: the drain
+   *  re-checks, at delivery, that they may run the agent the delivery runs
+   *  (`assertSenderMayRunAgent`). See `QueuedContinueSessionPayload.checkSenderAgent`. */
+  checkSenderAgent?: boolean;
   /**
    * The person who wrote this prompt (`inboxPromptPersonId`), when one did.
    * The model reads their name above it (`author` on the runtime prompt body,
@@ -233,6 +248,10 @@ export interface ContinueSessionCommand {
   /** The agent session that sent this prompt (`payload.authorSessionId`). It
    *  decides the delivery's credential binding (`deliveryCredentialBinding`). */
   authorSessionId?: string | null;
+  /** Every session whose text a notice batch carries
+   *  (`payload.noticeAuthorSessionIds`): with `authorSessionId`, the sessions
+   *  that decide the turn's reach mark (`deliveryAuthorSessions`). */
+  noticeAuthorSessionIds?: string[] | null;
   /**
    * When an automation prompt (no `clientMessageId`) was queued. A user Stop
    * after it wins: the delivery does not wake the box, and the prompt waits

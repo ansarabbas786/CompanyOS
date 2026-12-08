@@ -29,7 +29,6 @@ const PROJECT = crypto.randomUUID();
 const MANAGER = crypto.randomUUID();
 const SEED_README = '# cr-revert\n';
 
-const minted: string[] = [];
 const workDirs: string[] = [];
 let upstream: LocalGitUpstream;
 let token = '';
@@ -106,14 +105,12 @@ beforeAll(async () => {
   await insertIntoView(db, accountMembers, [{ userId: MANAGER, accountId: ACCOUNT, accountRole: 'member', isSuperAdmin: false }]);
   await insertIntoView(db, projectMembers, [{ accountId: ACCOUNT, projectId: PROJECT, userId: MANAGER, projectRole: 'manager' }]);
   const t = await createAccountToken({ accountId: ACCOUNT, userId: MANAGER, projectId: PROJECT, name: 'cr-revert-test' });
-  minted.push(t.tokenId);
   token = t.secretKey;
 });
 
 afterAll(async () => {
-  for (const tokenId of minted) await db.execute(sql`delete from kortix.account_tokens where token_id = ${tokenId}`);
-  await db.delete(projects).where(eq(projects.accountId, ACCOUNT));
-  await db.delete(accounts).where(eq(accounts.accountId, ACCOUNT));
+  // The suite's database is its own (pnpm test -- --db-only): no row cleanup. Deleting
+  // the project here raced the connector sync a merge starts and deadlocked (40P01).
   upstream.remove();
   for (const dir of workDirs) rmSync(dir, { recursive: true, force: true });
 });
@@ -240,6 +237,32 @@ describe('revert a merged change request', () => {
     expect(filesOnMain()).not.toContain('b.txt');
     expect((await rowOf(3)).revertCommitSha).toBe(body.revert.commit_sha);
     expect((await rowOf(4)).revertCommitSha).toBe(body.revert.commit_sha);
+  });
+
+  test("a request whose head was on the base before a merge is not carried by it; that merge's revert leaves it as it was", async () => {
+    // Request 20's head reached main outside Kortix (a direct push): the
+    // request stays open, as it does today outside any merge.
+    const pushedDirectly = pushCommit('direct', { 'direct.txt': 'direct\n' });
+    git(upstream.repoUrl, 'update-ref', 'refs/heads/main', pushedDirectly);
+    await openRequest(20, 'direct');
+    pushCommit('after-direct', { 'after-direct.txt': 'after\n' });
+    await openRequest(21, 'after-direct');
+    const merged = await post('21/merge');
+    const mergeBody = (await merged.json()) as { also_merged: Array<{ number: number }> };
+    expect(merged.status, JSON.stringify(mergeBody)).toBe(200);
+    expect(mergeBody.also_merged).toEqual([]);
+    const direct = await rowOf(20);
+    expect(direct.status).toBe('open');
+    expect(direct.mergeCommitSha).toBeNull();
+
+    const res = await post('21/revert');
+    const body = (await res.json()) as RevertBody;
+    expect(res.status, JSON.stringify(body)).toBe(200);
+    expect(body.also_reverted).toEqual([]);
+    expect(filesOnMain()).not.toContain('after-direct.txt');
+    // The direct push stays on main, and its request's row is unchanged.
+    expect(filesOnMain()).toContain('direct.txt');
+    expect(await rowOf(20)).toEqual(direct);
   });
 
   test('a request that is not merged answers 409 CR_NOT_MERGED', async () => {

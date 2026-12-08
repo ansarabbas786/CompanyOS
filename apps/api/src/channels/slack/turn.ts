@@ -377,6 +377,8 @@ export async function finalizeTurn(
     /** The step in flight neither finished nor failed — e.g. the turn ended by
      *  ASKING. `complete` would claim work that never happened. */
     unfinished?: boolean;
+    /** False: the plan closes without the buttons (the reply below carries them). */
+    controls?: boolean;
   },
 ): Promise<boolean> {
   // True when the reply reached the thread, or there was none to post.
@@ -399,7 +401,7 @@ export async function finalizeTurn(
   let controlsTs: string | null = null;
   // The session's agent is the author of anything posted fresh below.
   const persona = await slackAgentPersona(handle).catch(() => null);
-  const footer = answerFooter(handle, persona);
+  const footer = opts.controls === false ? [] : answerFooter(handle, persona);
   const answer = prepareAnswer(content, (hasPlan ? 1 : 0) + footer.length, handle.sessionId);
 
   // Render the result — BEST-EFFORT. The row is already claimed-finalized by the
@@ -419,20 +421,13 @@ export async function finalizeTurn(
       // The message's `text` is what notifications and screen readers show:
       // the answer itself, not only the plan's title.
       const text = opts.answer && answer.text ? answer.text : planTitleFor(opts);
-      const attempts: AnswerAttempt[] = [];
-      for (const rung of rungs) {
-        const r = await updateBlocksResult(handle.token, handle.channel, handle.ts, text, [plan, ...rung.blocks, ...footer]);
-        attempts.push({ rung: rung.name, error: r.error });
-        if (r.ok) {
-          rendered = true;
-          controlsTs = handle.ts;
-          break;
-        }
-        // Only a refusal of the payload makes a simpler body worth trying; a
-        // timeout may have landed the richer one, which a lower rung would replace.
-        if (!isSlackBlockRejection(r.error, rung.blocks)) break;
-      }
-      logAnswerFallback(handle.sessionId, attempts, rendered);
+      // Only a refusal of the payload makes a simpler body worth trying; a
+      // timeout may have landed the richer one, which a lower rung would replace.
+      const posted = await postAnswerRungs(handle.sessionId, { ...answer, rungs }, footer, (blocks) =>
+        updateBlocksResult(handle.token, handle.channel, handle.ts, text, [plan, ...blocks]),
+      );
+      rendered = posted.ok;
+      if (rendered && footer.length > 0) controlsTs = handle.ts;
     } else if (hasContent && ((opts.blocks && opts.blocks.length > 0) || (handle.projectId && handle.sessionId))) {
       // The agent posted no `slack step` (no plan message) but we have a reply or
       // an error to surface — post it fresh in-thread: the body, then the same
@@ -935,7 +930,28 @@ export async function relayTurnAnswerDetailed(
   // Every write failed: say so, so `slack send` exits non-zero instead of
   // claiming a reply the thread never got.
   if (!delivered) return { ok: false, reason: 'post_failed' };
+  // A repeat of this `slack send` (an agent retrying a slow call) finds no row
+  // and would post the same answer again through the rescue path below: two
+  // identical answers 3 s apart (dev, 2026-12-04). Take the rescue's claim now.
+  await claimAnswerRescue(sessionId, text, blocks);
   return { ok: true };
+}
+
+function inTurnThread(handle: LiveTurn, channel: string, threadTs: string): boolean {
+  const ev = handle.originatingEvent;
+  return handle.channel === channel && (ev.thread_ts ?? ev.ts ?? handle.triggerTs) === threadTs;
+}
+
+/**
+ * The buttons for a reply the session is about to post into the thread of
+ * its open Slack turn, or null when the reply goes anywhere else. The gateway
+ * appends them to the post, so the reply is the newest post with buttons.
+ */
+export async function openTurnFooter(input: { sessionId: string; channel: string; threadTs: string }): Promise<SlackBlock[] | null> {
+  const handle = await loadTurn(input.sessionId);
+  if (!handle || handle.finalized || !inTurnThread(handle, input.channel, input.threadTs)) return null;
+  const persona = await slackAgentPersona(handle).catch(() => null);
+  return answerFooter(handle, persona) as SlackBlock[];
 }
 
 /**
@@ -944,19 +960,27 @@ export async function relayTurnAnswerDetailed(
  * `slack send`. The reply is a connector post, not a turn relay, so the turn
  * stayed open and its end posted the same last message again: two identical
  * answers 3 s apart (dev, 2026-12-04). A reply into the open turn's own thread
- * closes the turn quietly: the plan closes, the ⏳ clears, the end posts nothing.
+ * closes the turn quietly: the plan closes without buttons, the ⏳ clears, the
+ * end posts nothing, and `postedTs` (the reply, which carries the buttons from
+ * `openTurnFooter`) is the only post in the thread with buttons.
  * True when it closed the turn.
  */
-export async function closeTurnAnsweredInThread(input: { sessionId: string; channel: string; threadTs: string }): Promise<boolean> {
+export async function closeTurnAnsweredInThread(input: {
+  sessionId: string;
+  channel: string;
+  threadTs: string;
+  postedTs?: string | null;
+}): Promise<boolean> {
   const handle = await loadTurn(input.sessionId);
-  if (!handle || handle.finalized) return false;
-  const ev = handle.originatingEvent;
-  const threadRoot = ev.thread_ts ?? ev.ts ?? handle.triggerTs;
-  if (handle.channel !== input.channel || threadRoot !== input.threadTs) return false;
+  if (!handle || handle.finalized || !inTurnThread(handle, input.channel, input.threadTs)) return false;
   if (!(await claimFinalize(input.sessionId))) return false;
-  await finalizeTurn(handle, {});
+  await finalizeTurn(handle, { controls: false });
   await addReaction(handle.token, handle.channel, handle.triggerTs, 'white_check_mark').catch(() => {});
   await deleteTurn(input.sessionId);
+  if (input.postedTs) {
+    const thread = await readThread(handle.token, handle.channel, input.threadTs, input.sessionId);
+    await retireOlderControls(handle.token, handle.channel, thread, input.postedTs, input.sessionId);
+  }
   return true;
 }
 
@@ -1078,18 +1102,13 @@ async function postInSessionThread(
   const editable = opts.followUp && newest && newest.blocks.some((block) => block.block_id === FOLLOW_UP_CONTROLS) ? newest : null;
   if (editable) {
     // chat.update is idempotent: every rung is tried until one lands.
-    const attempts: AnswerAttempt[] = [];
-    for (const rung of answer.rungs) {
-      const r = await updateBlocksResult(token, channel, editable.ts, answer.text, [...rung.blocks, ...footer]);
-      attempts.push({ rung: rung.name, error: r.error });
-      if (r.ok) {
-        logAnswerFallback(sessionId, attempts, true);
-        await retireOlderControls(token, channel, messages, editable.ts, sessionId);
-        return true;
-      }
-      if (!isSlackBlockRejection(r.error, rung.blocks)) break;
+    const updated = await postAnswerRungs(sessionId, answer, footer, (blocks) =>
+      updateBlocksResult(token, channel, editable.ts, answer.text, blocks),
+    );
+    if (updated.ok) {
+      await retireOlderControls(token, channel, messages, editable.ts, sessionId);
+      return true;
     }
-    logAnswerFallback(sessionId, attempts, false);
     // The edit did not land: post the reply fresh below.
   }
 
@@ -1126,7 +1145,9 @@ async function postInSessionThread(
 const THREAD_FOLLOW_UP_SOURCES: ReadonlySet<string> = new Set([
   'system:subagent-finished',
   'system:peer-message',
+  'system:task',
   'system:connector-connected',
+  'system:browser-request',
   'system:auto-recovery',
 ]);
 

@@ -44,6 +44,14 @@ const allowFor = (routes: Array<[string, string]>, reason: string): AllowEntry[]
 
 export const uncoveredAllow: AllowEntry[] = [
     ...allowFor(DRIVE_SYNC_ROUTES, DRIVE_SYNC_REASON),
+  // A session's own box wakes its session (a background job finished, a
+  // Monitor saw an event): called only by the in-guest daemon with its session
+  // sandbox credential, the drive-sync case.
+  {
+    method: "POST",
+    path: "/v1/workspaces/:*/sessions/:*/task-notices",
+    reason: "task notices: called only by a session's own in-guest daemon with its session sandbox credential, to wake its own session. Not an end-user API route. Covered against the real route with real session PATs in apps/api/src/__tests__/integration-task-notices.test.ts.",
+  },
   // Sales reconciliation (#11610): a machine route behind its own bearer
   // (SALES_RECONCILIATION_TOKEN), not a user or PAT. Its paging, cursor and
   // auth are proven in apps/api/src/accounts/sales-outbox.integration.test.ts.
@@ -172,6 +180,12 @@ export const uncoveredAllow: AllowEntry[] = [
     path: "/v1/admin/api/projects/:*/config-volume/import",
     reason:
       "Kortix staff only (platform operator): imports a workspace's config from git into its config volume, a real Platinum block volume, which the local profile excludes. The route is covered against the real app and a real database, a real local git repository and a fake Platinum in apps/api/src/__tests__/integration-config-import-http.test.ts: a member who is no operator gets 403 and nothing is written; an operator gets 200, then already_imported with no write; a refusal answers its status, code and paths (a manifest that does not parse answers its parse error, never the file text); a tree over 500 files answers 413 config_import_use_script before any Platinum call. The import behind it is covered by the other apps/api/src/__tests__/integration-config-import-*.test.ts files and integration-config-volume-import.test.ts.",
+  },
+  {
+    method: "POST",
+    path: "/v1/admin/api/projects/:*/project-folder/import",
+    reason:
+      "Kortix staff only (platform operator): copies every non-config path of a workspace's repository into the project folder (/Project) of its Files, a real Platinum volume, which the local profile excludes. The route is covered against the real app and a real database, a real local git repository and a fake Platinum in apps/api/src/__tests__/integration-project-folder-import-http.test.ts: a member who is no operator gets 403; no config volume version answers 409 config_volume_missing; a dry run answers the census, the uncopyable paths and the proof and writes nothing; a real run copies git's bytes and modes, every path of the commit lands in exactly one place, and a re-run writes nothing; a Drive file changed after the import is kept and listed. Its refusals (config_import_stale, project_folder_collision, project_folder_taken, 413 project_folder_import_use_script) are covered by integration-project-folder-import-refusals.test.ts.",
   },
   {
     method: "POST",

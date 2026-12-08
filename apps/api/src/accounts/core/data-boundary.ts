@@ -13,12 +13,14 @@ import { DATA_BOUNDARY_DELETE_LIMIT, deleteDataBoundarySessions } from '../data-
 import { AccountIdParam, accountsRouter } from './app';
 
 const Part = z.object({
-  id: z.enum(['hosting', 'workspace_config', 'sandboxes', 'models', 'dictation', 'connectors', 'channels', 'web_search', 'push_notifications']),
+  id: z.enum(['hosting', 'workspace_config', 'sandboxes', 'models', 'dictation', 'connectors', 'channels', 'web_search', 'toolbox', 'push_notifications', 'browser_accounts']),
   name: z.string(),
   /** in_eu: runs in the EU. blocked: refused while the boundary is on. open: still outside the EU.
    *  depends: allowed while on; where the data goes depends on the customer's setup (AI models). */
   state: z.enum(['in_eu', 'blocked', 'open', 'depends']),
   detail: z.string(),
+  /** The day (YYYY-MM-DD) a blocked part starts to run in the EU, when one is set. */
+  available_from: z.string().optional(),
 });
 
 const Blocker = z.object({
@@ -71,6 +73,9 @@ export function registerDataBoundaryRoutes(): void {
     createRoute({
       method: 'get',
       path: '/{workspaceId}/data-boundary',
+      operationId: 'workspaces.data_boundary.get',
+      'x-kortix-action': 'account.read',
+      'x-kortix-exposure': 'agent',
       tags: ['accounts'],
       summary: "The account's EU data boundary and where each part of its data is",
       ...auth,
@@ -93,6 +98,9 @@ export function registerDataBoundaryRoutes(): void {
     createRoute({
       method: 'patch',
       path: '/{workspaceId}/data-boundary',
+      operationId: 'workspaces.data_boundary.set',
+      'x-kortix-action': 'account.write',
+      'x-kortix-exposure': 'human',
       tags: ['accounts'],
       summary: 'Turn the EU data boundary on or off',
       description:
@@ -163,6 +171,9 @@ export function registerDataBoundaryRoutes(): void {
     createRoute({
       method: 'post',
       path: '/{workspaceId}/data-boundary/delete-sessions',
+      operationId: 'workspaces.data_boundary.sessions.delete',
+      'x-kortix-action': 'account.write',
+      'x-kortix-exposure': 'human',
       tags: ['accounts'],
       summary: 'Delete the sessions that keep a sandbox outside the EU',
       description:

@@ -148,6 +148,11 @@ export function terminalSafe(s: string): string {
     .replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '?');
 }
 
+/** `s` holds a character that terminalSafe replaces. Where a changed copy would be wrong (a path printed for `$(\u2026)`), refuse the value. */
+export function hasTerminalControl(s: string): boolean {
+  return /[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/.test(s);
+}
+
 function fenceFixLine(workspaceName: string | null | undefined): string {
   if (!workspaceName) return FENCE_FIX_LINE;
   return (
@@ -269,7 +274,16 @@ export function machineErrors(): boolean {
 }
 
 /** Write one machine-readable error line to stderr. */
-export function writeMachineError(error: { kind: 'denied' | 'failed'; message?: string; status?: number; code?: string; action?: string }): void {
+export function writeMachineError(error: {
+  kind: 'denied' | 'failed' | 'pending_approval';
+  message?: string;
+  status?: number;
+  code?: string;
+  action?: string;
+  execution_id?: string | null;
+  approval_url?: string | null;
+  conflicts?: string[];
+}): void {
   process.stderr.write(`${JSON.stringify({ kortix_error: error })}\n`);
 }
 

@@ -1,12 +1,13 @@
 import type { EnvironmentNetwork } from '@kortix/shared/sandbox';
 import { produceIfWanted, sessionAudience, sessionCreatedEvent } from '../events/producers';
 import { copySessionLog, withForkAttachmentCleanup } from '../session-log-fork';
+import { trustOfMetadata } from '../../shared/session-trust';
 import { platformDefaultModelId } from '../../llm-gateway/models/served-managed-models';
 import { servableProjectCatalog } from '../../llm-gateway/models/servable-catalog';
 import { randomUUID } from 'node:crypto';
 import { SESSION_INITIAL_CONTEXT_MAX_CHARS, SessionCreateInputSchema } from '@kortix/api-contract';
 import { projectSessionConnectorBindings, projectSessionGrants, projectSessionRuntimeContexts, projectSessions, sessionLifecycleCommands, sessionProviderSecretPools } from '@kortix/db';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { HTTPException } from 'hono/http-exception';
 import { canonicalAgentName, isMyKortixAgentName, isMyKortixSandboxSlug, MY_KORTIX_AGENT_NAME, MY_KORTIX_SANDBOX_SLUG } from '@kortix/shared';
 import { checkBillingAdmission } from '../../billing/services/billing-gate';
@@ -59,7 +60,8 @@ import {
   sandboxFromLoadedAgents,
   networkFromLoadedAgents,
 } from '../agents';
-import { convertPendingPromptToInboxRow } from '../session-lifecycle/pending-prompt';
+import { addTimingSteps, FIRST_PROMPT_KEY, promptTimingKey } from '../speed/session-timings';
+import { BOOT_CLAIM_WINDOW_MS, bootClaimHoldEligible, convertPendingPromptToInboxRow } from '../session-lifecycle/pending-prompt';
 
 import { listResolvedProjectSecrets, parseSessionSecretsAllowlist, secretKeyCollisionInAllowlist } from '../secrets';
 
@@ -68,11 +70,6 @@ import { withProjectGitAuth } from './git';
 import { repositoryGeneration } from './repository-generation';
 import { euBoundarySessionProvider, resolveSessionProvider, sessionProviderIsLocked } from './provider-precedence';
 import { accountDataBoundary, DataBoundaryError, dataBoundaryRefusal } from '../../accounts/data-boundary';
-import {
-  DEPRECATED_PROVIDER_CODE,
-  DEPRECATED_PROVIDER_ERROR,
-  isDeprecatedProvider,
-} from '../../platform/providers/deprecated';
 
 import { type ProjectRow, type ProjectSessionRow, type RequestAuditContext, normalizeString } from './serializers';
 import { normalizeJsonObject } from '../../shared/json';
@@ -116,7 +113,7 @@ import { FIRST_PROMPT_MAX_CHARS, SPACE_NOT_FOUND, ensureDefaultSpace, findForkSo
 import { liveTriggerSpace, triggerRunSpace } from './trigger-space';
 import { findSessionGroup } from './session-groups';
 import { canSeeGroup, groupMemberIds } from '../../shared/session-group-access';
-import { groupViewerFor, privateSpaceCreateSharing, privateSpaceOfSession, SPACE_SESSION_PRIVATE } from './session-group-viewer';
+import { privateSpaceCreateSharing, privateSpaceOfSession, SPACE_SESSION_PRIVATE } from './session-group-viewer';
 
 import {
 } from '../../git-proxy/project-snapshot';
@@ -145,6 +142,7 @@ import { childSessionLimitRefusal } from './child-session-limit';
 import type { SessionInvocationSource } from '../session-lifecycle/types';
 import { captureProductEvent } from '../../shared/product-analytics';
 import type { AnalyticsSource } from '../../middleware/analytics-source';
+import { markSessionReachedAtCreate } from '../../drives/session-reach';
 /** Every status a failed create answers with. Routes that create a session
  *  declare these, so the published spec lists them. */
 export const SESSION_CREATE_ERROR_STATUSES = [400, 402, 403, 404, 409, 429, 500, 503] as const;
@@ -483,13 +481,18 @@ export async function resolveRequestedSessionGroup(
   return { groupId: group.groupId, privateGroup: group.visibility === 'private' };
 }
 
-/** The group when it is a group of this project that the caller sees; else null. */
+/**
+ * The group when it is a group of this project that the caller sees as its
+ * creator or a member (or it is project-wide); else null. Account session
+ * oversight is left out: it reads a private session's chat and files no new
+ * session into a private Space, whose box would mount the Space's folder.
+ */
 async function visibleGroup(input: CreateProjectSessionInput, groupId: string): Promise<{ groupId: string; visibility: string } | null> {
   const { project } = input;
   const group = await findSessionGroup(project.projectId, groupId);
   if (!group || !input.userId) return null;
   const members = (await groupMemberIds([group.groupId])).get(group.groupId) ?? [];
-  return canSeeGroup(group, members, await groupViewerFor(input.userId, project.accountId)) ? { groupId: group.groupId, visibility: group.visibility } : null;
+  return canSeeGroup(group, members, { userId: input.userId, oversight: false }) ? { groupId: group.groupId, visibility: group.visibility } : null;
 }
 
 /** The session's sharing: explicit, or inherited from the spawning session. */
@@ -1670,6 +1673,18 @@ async function insertSessionAndBindings(
   } = params;
   const { userId, body } = input;
   const created = await db.transaction(async (tx) => {
+    // Taint follows creation: a session started, forked or spawned by an
+    // untrusted session read what that session read (projects/session-trust.ts).
+    const lineage = [parentSession?.sessionId, body.parent_session_id, body.fork_from_session_id].filter(
+      (id): id is string => typeof id === 'string' && id.length > 0,
+    );
+    const untrustedLine =
+      lineage.length > 0 &&
+      (await tx
+        .select({ metadata: projectSessions.metadata })
+        .from(projectSessions)
+        .where(inArray(projectSessions.sessionId, lineage))).some((r) => trustOfMetadata(r.metadata) === 'untrusted');
+    const trust = untrustedLine && trustOfMetadata(metadata) !== 'untrusted' ? { trust: 'untrusted', trust_reason: 'parent_session' } : {};
     const [row] = await tx
     .insert(projectSessions)
     .values({
@@ -1699,8 +1714,8 @@ async function insertSessionAndBindings(
       connectorBindingsConfigured,
       connectorBindingsInheritUnbound: inheritUnbound,
       metadata: typeof body.fork_from_session_id === 'string'
-        ? { ...metadata, forkedFromSessionId: body.fork_from_session_id }
-        : metadata,
+        ? { ...metadata, ...trust, forkedFromSessionId: body.fork_from_session_id }
+        : { ...metadata, ...trust },
       updatedAt: new Date(),
     })
     .returning();
@@ -1801,6 +1816,13 @@ async function insertSessionAndBindings(
         });
       }
     }
+    // The create's last statements, before it commits and before any box
+    // boots: a session another person can reach from birth (shared, in a Space
+    // another person sees, started by a reached session, a fork of a reached
+    // session or of another person's) never mounts its creator's personal
+    // folders. Last, so the project's shared reach lock is held only from here
+    // to the commit; nothing runs between the mark and the commit.
+    await markSessionReachedAtCreate(tx, projectId, sessionId, typeof body.fork_from_session_id === 'string' ? body.fork_from_session_id : null);
     return row;
   });
   // In the workspace event log when a trigger listens to it, caused by the event that started it.
@@ -2056,6 +2078,7 @@ export async function createProjectSession(rawInput: {
 }> {
   // Only the platform names a Bot chat (`kortix_bot`): a caller's `bot_id` and `source: bot` are dropped
   // here, before any step reads the metadata or the body.
+  const receivedAtMs = Date.now();
   const marks = botSessionCreateMarks(rawInput);
   let input = { ...rawInput, body: marks.body, metadata: marks.metadata };
   const { project, userId, body } = input;
@@ -2121,9 +2144,6 @@ export async function createProjectSession(rawInput: {
   const reservedRefusal = reservedRuntimeContextRefusal(parsedRuntimeContext.context, input.callerSessionId);
   if (reservedRefusal) {
     return { error: { status: 400, body: { error: reservedRefusal, code: 'INVALID_SESSION_RUNTIME_CONTEXT' } } };
-  }
-  if (isDeprecatedProvider(normalizeString(body.provider))) {
-    return { error: { status: 400, body: { error: DEPRECATED_PROVIDER_ERROR, code: DEPRECATED_PROVIDER_CODE } } };
   }
 
   // `inherit_unbound` is a benign binding modifier: when this session binds any
@@ -2265,11 +2285,36 @@ export async function createProjectSession(rawInput: {
     // The source's journal is its complete history, checked under the journal lock during the copy.
   }
 
-  const { sessionId, initialPrompt, initialContext, initialTurn, pendingPromptConversion } = identity;
+  const { sessionId, initialPrompt, initialContext, initialTurn } = identity;
   // No space named: the spawning session's, else `#general`.
   const spaceId = requestedSpace.filed
     ? (requestedSpace.spaceId ?? parentSession?.spaceId ?? (await ensureDefaultSpace(projectId, accountId)).spaceId)
     : null;
+  // A composer's first prompt the boot can deliver as the drain would is held
+  // for the box's boot claim (session-lifecycle/boot-claim.ts); the drain sends
+  // it once the hold ends, as before.
+  const pendingPromptConversion =
+    identity.pendingPromptConversion?.rowValues &&
+    // An `initial_prompt` is the boot claim's own (the CLI path).
+    !initialPrompt &&
+    bootClaimHoldEligible({
+      rowValues: identity.pendingPromptConversion.rowValues,
+      agentName,
+      sessionModel,
+      spaceId,
+      forked: typeof body.fork_from_session_id === 'string',
+      callerSessionId: input.callerSessionId ?? null,
+    })
+      ? convertPendingPromptToInboxRow({
+          pendingPrompt: body.pending_prompt as Record<string, unknown>,
+          projectId,
+          accountId,
+          sessionId,
+          actorUserId: userId,
+          authorSessionId: input.callerSessionId ?? null,
+          bootClaimUntil: new Date(Date.now() + BOOT_CLAIM_WINDOW_MS),
+        })
+      : identity.pendingPromptConversion;
   const { initiator, metadata } = buildSessionCreateMetadata({
     input,
     projectId,
@@ -2292,7 +2337,7 @@ export async function createProjectSession(rawInput: {
     filed: requestedSpace.filed,
     configVersion,
     // Only a Platinum session box mounts it. An unrecorded open is deleted.
-    workspaceVolume: providerName === 'platinum' && !isMyKortixSandboxSlug(sandboxSlug) ? workspaceVolume : null,
+    workspaceVolume: providerName === 'platinum' ? workspaceVolume : null,
   });
 
   // The router (`chat_front`): server-side state alone makes this session a front, never the body.
@@ -2448,6 +2493,26 @@ export async function createProjectSession(rawInput: {
         },
       });
     }
+  }
+
+  // The first prompt's speed record (projects/speed): every session, not only
+  // a person's. Its key is fixed: the drain re-mints this prompt's message id.
+  if (pendingPromptConversion?.rowValues || initialPrompt) {
+    const pendingPayload = pendingPromptConversion?.rowValues?.payload as { wireMessageId?: string } | undefined;
+    void addTimingSteps({
+      kind: 'prompt',
+      key: promptTimingKey(sessionId, FIRST_PROMPT_KEY),
+      projectId,
+      sessionId,
+      messageId: pendingPayload?.wireMessageId ?? null,
+      startedAt: new Date(receivedAtMs),
+      // `person`: the sender. Only they may add their browser's steps; never sent as a property.
+      facts: {
+        client: input.analyticsSource ?? null,
+        path: 'new',
+        ...(input.requestingPrincipalType === 'human' ? { person: userId } : {}),
+      },
+    });
   }
 
   // A prompt supplied at create is claimed by the session daemon. This is the
