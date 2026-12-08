@@ -439,6 +439,8 @@ interface SessionChatProps {
   readOnly?: boolean;
   /** The composer's placeholder (a channel thread says "Reply…"). Default: the composer's own. */
   composerPlaceholder?: string;
+  /** Drawn on the composer card's top edge, joined to it (`cardTab`). */
+  composerTop?: React.ReactNode;
   /**
    * Drawn in the composer's slot, in flow, when `readOnly`: a terminal
    * session state (stopped with no computer, lost computer, failed start)
@@ -524,6 +526,7 @@ export function SessionChat({
   transparent = false,
   readOnly,
   composerPlaceholder,
+  composerTop,
   inputReplacement,
   initialScrollTop,
   savedHistoryScope,
@@ -5520,6 +5523,7 @@ export function SessionChat({
                 questionCanAct={questionAction.canAct}
                 onQuestionAction={handleQuestionAction}
                 aboveSlot={chatAboveSlot}
+                cardTab={composerTop}
                 toolbarSlot={chatToolbarSlot}
                 underbarSlot={chatUnderbarSlot}
                 // The shell can now render on a cached transcript alone, i.e. before
