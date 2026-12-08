@@ -3593,7 +3593,8 @@
       "newSetting": "新規",
       "removedSetting": "削除済み",
       "opensInNewTab": "新しいタブで開きます",
-      "showDetails": "詳細を表示"
+      "showDetails": "詳細を表示",
+      "nextRun": "次回の実行 {day}、{when}"
     },
     "workflow": {
       "fallbackTitle": "ワークフロー",

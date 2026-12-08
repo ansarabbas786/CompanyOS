@@ -3593,7 +3593,8 @@
       "newSetting": "新增",
       "removedSetting": "已移除",
       "opensInNewTab": "在新标签页中打开",
-      "showDetails": "显示详情"
+      "showDetails": "显示详情",
+      "nextRun": "下次运行 {day}，{when}"
     },
     "workflow": {
       "fallbackTitle": "工作流",

@@ -3593,7 +3593,8 @@
       "newSetting": "Nouveau",
       "removedSetting": "Supprimé",
       "opensInNewTab": "S’ouvre dans un nouvel onglet",
-      "showDetails": "Afficher les détails"
+      "showDetails": "Afficher les détails",
+      "nextRun": "Prochaine exécution {day}, {when}"
     },
     "workflow": {
       "fallbackTitle": "Workflow",

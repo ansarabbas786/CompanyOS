@@ -2341,7 +2341,8 @@ const catalog = {
       "newSetting": "New",
       "removedSetting": "Removed",
       "opensInNewTab": "Opens in a new tab",
-      "showDetails": "Show details"
+      "showDetails": "Show details",
+      "nextRun": "Next run {day}, {when}"
     },
     "workflow": {
       "fallbackTitle": "Workflow",

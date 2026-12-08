@@ -3593,7 +3593,8 @@
       "newSetting": "Ново",
       "removedSetting": "Уклоњено",
       "opensInNewTab": "Отвара се у новој картици",
-      "showDetails": "Прикажи детаље"
+      "showDetails": "Прикажи детаље",
+      "nextRun": "Следеће покретање {day}, {when}"
     },
     "workflow": {
       "fallbackTitle": "Ток рада",

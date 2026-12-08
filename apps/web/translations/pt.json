@@ -3593,7 +3593,8 @@
       "newSetting": "Novo",
       "removedSetting": "Removido",
       "opensInNewTab": "Abre em uma nova aba",
-      "showDetails": "Mostrar detalhes"
+      "showDetails": "Mostrar detalhes",
+      "nextRun": "Próxima execução {day}, {when}"
     },
     "workflow": {
       "fallbackTitle": "Fluxo de trabalho",
