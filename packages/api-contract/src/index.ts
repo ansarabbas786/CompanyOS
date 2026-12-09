@@ -93,10 +93,10 @@ export const FeatureFlagMapSchema = z.object({
   platinum_browser: z.boolean(),
   /** Library: Apps and artifacts in one page at /apps. Client-only, off by default. */
   library: z.boolean(),
-  /** Desktop toolbar: the desktop app's title bar holds the sidebar toggle with Back and Forward. Client-only, off by default. */
-  desktop_toolbar: z.boolean(),
   /** Untrusted sessions: a session that read a message from outside the workspace asks a person before every write. Off by default. */
   untrusted_sessions: z.boolean(),
+  /** Artifact editors: docs, sheets and slides open as editors, and Create makes them. Off: they open read-only. Off by default. */
+  artifact_feature_flag: z.boolean(),
 });
 export type FeatureFlagMap = z.infer<typeof FeatureFlagMapSchema>;
 
@@ -251,6 +251,8 @@ export const ProjectSchema = z.object({
     pooled_provider_secrets: z.literal(true).optional(),
     /** Not a flag since 2026-11-23 (every project can set a secret's exposure to enforced: a handle in the sandbox, the value substituted only on approved hosts); always `true` for older SDK, web and CLI clients. */
     secrets_egress: z.literal(true).optional(),
+    /** Not a flag since 2026-12-07 (the desktop title-bar toolbar is on for every project); always `true` for older SDK and web clients. */
+    desktop_toolbar: z.literal(true).optional(),
     /** Not a flag since 2026-11-03 (warm sessions were removed); always `false` for older SDK, web and mobile clients, which pre-create a session only while it is true. */
     warm_sessions: z.literal(false).optional(),
     /** Not a flag since 2026-11-02 (every project has a Drive); `true` wherever the platform stores a Drive (Platinum), for older SDK, CLI and hosts. */
@@ -790,17 +792,22 @@ const OAuth2HttpsUrlSchema = z
   .refine((value) => value.startsWith('https://'), 'OAuth2 endpoints must use https');
 
 /** A sign-in's return page: https, http on loopback, or the Kortix app's
- *  `kortix:` scheme (mobile and desktop). The API also checks the origin. */
+ *  `kortix:` scheme (mobile and desktop). The API also checks the origin.
+ *  The refine runs after a failed `.url()` check too, so it must not throw. */
 const OAuth2RedirectUrlSchema = z
   .string()
   .url()
   .refine((value) => {
-    const url = new URL(value);
-    return (
-      url.protocol === 'https:' ||
-      url.protocol === 'kortix:' ||
-      (url.protocol === 'http:' && (url.hostname === 'localhost' || url.hostname === '127.0.0.1'))
-    );
+    try {
+      const url = new URL(value);
+      return (
+        url.protocol === 'https:' ||
+        url.protocol === 'kortix:' ||
+        (url.protocol === 'http:' && (url.hostname === 'localhost' || url.hostname === '127.0.0.1'))
+      );
+    } catch {
+      return false;
+    }
   }, 'redirect URI must use https (or kortix:) except on loopback');
 
 export const OAuth2TokenEndpointAuthMethodSchema = z.enum([

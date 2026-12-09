@@ -79,6 +79,9 @@ const modSymbol = isMac ? '⌘' : 'Ctrl';
 const CENTERED_COMPOSER_ROUTE = /\/workspaces\/[^/]+(?:\/setup|\/sessions\/[^/]+(?:\/.*)?|\/bot(?:\/[^/]+)?)?\/?$/;
 /** Workspace pages whose composer runs to the right edge: chat, DMs, channels, Spaces. */
 const FULL_COMPOSER_ROUTE = /\/workspaces\/[^/]+\/(?:c|chat|dm|spaces)(?:\/.*)?$/;
+/** Workspace settings (`/workspaces/<id>/admin/…`): pages with a Save bar. */
+const SETTINGS_ROUTE = /\/workspaces\/[^/]+\/admin(?:\/.*)?$/;
+
 export function ProjectSidebar({
   projectId,
   menu,
@@ -125,9 +128,8 @@ export function ProjectSidebar({
   const isMobile = useIsMobile();
   // The Electron desktop app: the header becomes the window's toolbar (see below).
   const desktopShell = useDesktopShell();
-  // The desktop toolbar (title-bar toggle, Back, Forward; one-row foot) is behind `desktop_toolbar`.
-  const desktopToolbarFlag = useFeatureFlag(projectId, 'desktop_toolbar').enabled === true;
-  const desktopToolbar = !!desktopShell && desktopToolbarFlag;
+  // The desktop toolbar: title-bar toggle, Back and Forward; one-row foot.
+  const desktopToolbar = !!desktopShell;
   const pathname = useUiPathname();
   const sessionsGroupRef = useRef<HTMLDivElement>(null);
   // The icon rail (`sidebar_rail`), desktop only. Off, or on a phone, the
@@ -289,7 +291,7 @@ export function ProjectSidebar({
     <>
               {/* One card for every promo: MCP, the computer, Chrome, the
                   desktop app, the phone app. An empty list collapses. */}
-              <li className="not-has-[li]:hidden">
+              <li data-row-wrapper className="not-has-[li]:hidden">
                 <ul className="pb-1">
                   {/* Phone only: on desktop the card floats in the window's
                       corner (mounted below, outside the sidebar). */}
@@ -412,12 +414,12 @@ export function ProjectSidebar({
               <RailPageActions projectId={projectId} page={showingPage} label={pageLabel} />
             ) : showingSpaces ? (
               // Spaces: the Spaces page, then New space, at the row's right edge.
-              // `-mr-1.75` cancels the `icon-base` button's inset (29px box, 16px glyph):
+              // `-mr-1.75` cancels the `icon-sm` button's inset (29px box, 16px glyph):
               // the last glyph ends on the row's edge, as the title starts on it.
               <div className="-mr-1.75 flex shrink-0 items-center gap-0.5">
                 {spacesHref ? (
                   <Hint label={tGroups('allSpaces')} side="bottom">
-                    <Button asChild variant="ghost" size="icon-base" className="text-muted-foreground hover:text-foreground">
+                    <Button asChild variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-foreground">
                       <Link href={spacesHref} prefetch aria-label={tGroups('allSpaces')}>
                         <ArrowUpRightIcon className="cn-rtl-flip size-4" />
                       </Link>
@@ -428,7 +430,7 @@ export function ProjectSidebar({
                   <Button
                     type="button"
                     variant="ghost"
-                    size="icon-base"
+                    size="icon-sm"
                     aria-label={tGroups('newGroup')}
                     onClick={() => setNewSpaceOpen(true)}
                     className="text-muted-foreground hover:text-foreground"
@@ -444,7 +446,7 @@ export function ProjectSidebar({
                   <Button
                     asChild
                     variant="ghost"
-                    size="icon-base"
+                    size="icon-sm"
                     className={cn(
                       'text-muted-foreground hover:text-foreground -mr-1.75',
                       reviewLink.active && 'bg-sidebar-accent text-foreground',
@@ -525,7 +527,7 @@ export function ProjectSidebar({
                 type="button"
                 aria-label={t('search')}
                 variant="ghost"
-                size="icon-base"
+                size="icon-sm"
                 onClick={handleOpenSearch}
                 // The palette's only pointer-reachable entry: the ≈29px ghost
                 // box clears the 44px floor with the vertical-only extension —
@@ -542,7 +544,7 @@ export function ProjectSidebar({
                 type="button"
                 aria-label={tCommon('close')}
                 variant="ghost"
-                size="icon-base"
+                size="icon-sm"
                 onClick={() => setOpenMobile(false)}
                 className="shrink-0 hit-area-y-3"
               >
@@ -568,7 +570,7 @@ export function ProjectSidebar({
                   type="button"
                   aria-label={isExpanded ? t('collapse') : t('pin')}
                   variant="ghost"
-                  size="icon-base"
+                  size="icon-sm"
                   onClick={toggleSidebar}
                   className="shrink-0"
                 >
@@ -676,7 +678,9 @@ export function ProjectSidebar({
           </>
           )}
 
-          <SidebarGroup className="mt-auto">
+          {/* No vertical padding until a real row renders (the connect rows' wrapper does not count):
+              with every row empty, the padding alone left a 15px strip. */}
+          <SidebarGroup className="mt-auto py-0 has-[li:not([data-row-wrapper])]:py-2">
             <SidebarMenu className="gap-1">
               {/* Status only, then the two connect rows (Jay, 2026-10-12).
                   Navigation lives in the top group. The ChatGPT connect row
@@ -739,8 +743,9 @@ export function ProjectSidebar({
     <SettingsReturnTracker projectId={projectId} />
     {/* Desktop: the promo card floats in the window's bottom-right corner,
         outside the sidebar and its More disclosure, so it shows whether or
-        not the sidebar or More is open. */}
-    {isMobile ? null : (
+        not the sidebar or More is open. Settings pages leave it out: their
+        Save bar docks at the same bottom edge. */}
+    {isMobile || SETTINGS_ROUTE.test(pathname) ? null : (
       <ProjectPromoCards
         projectId={projectId}
         onOpenMcp={() => setConnectMcpOpen(true)}

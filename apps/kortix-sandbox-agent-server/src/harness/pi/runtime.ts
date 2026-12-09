@@ -16,13 +16,14 @@
  * import: main.ts imports this module in every daemon process, including the
  * CLI subcommands that never start pi.
  */
+import { TurnClock, firstOutputOf } from './turn-clock'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Agent, AgentEvent, AgentMessage, AgentOptions, AgentTool, BeforeToolCallContext, BeforeToolCallResult } from '@earendil-works/pi-agent-core'
 import type { AssistantMessage, ImageContent, ModelThinkingLevel } from '@earendil-works/pi-ai'
 import type { AgentSessionEvent, SessionEntry, SessionHeader, Skill } from '@earendil-works/pi-coding-agent'
-import { KORTIX_RUNTIME_SCHEMA, toolAllowed, type CompiledAgent, type CompiledAgentSet, type RuntimePending } from '@kortix/api-contract/runtime-relay'
+import { KORTIX_RUNTIME_SCHEMA, toolAllowed, type CompiledAgent, type CompiledAgentSet, type RuntimePending, type TurnTiming } from '@kortix/api-contract/runtime-relay'
 import { KORTIX_PLATFORM_TOOL_NAMES } from '@kortix/api-contract/kortix-tool-card'
 import type { ThreadActivity } from '@kortix/api-contract/wire-values'
 import type { KortixAssistantMessageInfo, KortixMessage, KortixMessageError, RuntimePermissionRequest, RuntimeQuestionRequest, RuntimeToolRef, TurnErrorCode } from '@kortix/api-contract/transcript'
@@ -60,6 +61,9 @@ import { GOAL_MODE_BOX_FLAG, goalMode, type ChatGoal } from './extensions/goal-m
 import { BUNDLED_WORKFLOWS } from './extensions/bundled-workflows'
 import { isWorkflowRunner, WORKFLOW_TOOL, WorkflowRuns, type WorkflowControlAnswer } from './extensions/workflow'
 import { contextRecord } from './extensions/context-record'
+import { harnessExtension } from './kortix-harness'
+import type { DeliverNotice } from './kortix-harness/monitor'
+import { harnessSystemPrompt } from './kortix-harness/prompt'
 import { listCheckout } from './extensions/workflow-store'
 import { promptOrigin, TRIGGER_EVENT_TAG, ULTRACODE_SYSTEM_LINE, ultracodeRequested, type PromptOrigin } from './prompt-origin'
 import { modelPromptText, PROMPT_AUTHOR_SECTION, type PromptAuthor } from './prompt-author'
@@ -430,6 +434,8 @@ export interface TurnEnd {
   error?: { name: string; message?: string; statusCode?: number; code?: TurnErrorCode }
   /** The text of the turn's last assistant message: a chat channel posts it when the agent sent no reply itself. */
   finalText?: string
+  /** The turn's time to first output, from its clock (turn-clock.ts). */
+  timing?: TurnTiming
 }
 
 /** The text parts of an assistant message, joined; empty when it has none. */
@@ -526,6 +532,8 @@ interface Turn {
   retracted?: boolean
   /** A tool said the turn failed its task (`KortixHost.failTurn`): a turn that would complete ends `error` with this. */
   failure?: { name: string; message: string }
+  /** The turn's time to first output (turn-clock.ts), sent with its end. */
+  clock?: TurnClock
 }
 
 /** A steered message no turn has read yet. `message` is the object handed to `agent.steer()`. */
@@ -981,7 +989,7 @@ export class PiRuntime {
         prebuilt: project.prebuilt,
         baseTools: this.baseTools,
         // The nested-call gate is first: pi runs `tool_call` handlers in load order and stops at the first block.
-        extensions: [this.nestedCallGate(), this.presentationExtension(), this.turnExtension(), ...this.contextExtensions(), subagents(this.kortixHost()), workflow(this.kortixHost()), ...this.voiceExtensions(), ...this.multiAgentExtensions(), ...this.goalModeExtensions(), ...this.followThroughExtensions(), this.replyGuardExtension(), ...this.browserWarmExtensions(), ...codemodeExtensions(this.codemodeMode, coding.createCodemodeExtension), ...local, ...project.extensions],
+        extensions: [this.nestedCallGate(), this.presentationExtension(), this.turnExtension(), ...this.builtinExtensions(), ...this.contextExtensions(), subagents(this.kortixHost()), workflow(this.kortixHost()), ...this.voiceExtensions(), ...this.multiAgentExtensions(), ...this.goalModeExtensions(), ...this.followThroughExtensions(), this.replyGuardExtension(), ...this.browserWarmExtensions(), ...codemodeExtensions(this.codemodeMode, coding.createCodemodeExtension), ...local, ...project.extensions],
         systemPrompt: () => this.systemPrompt(),
         skillAllowed: (name) => this.skillVisible(this.policy, name),
         // Every provider a turn may switch to: the gateway, Claude subscription models, and a program agent's stand-in.
@@ -1190,7 +1198,7 @@ export class PiRuntime {
     }
     let resolve!: (outcome: TurnOutcome) => void
     const outcome = new Promise<TurnOutcome>((r) => (resolve = r))
-    const turn: Turn = { messageId, input, agent: agentName, resolve, outcome }
+    const turn: Turn = { messageId, input, agent: agentName, resolve, outcome, clock: new TurnClock(this.now(), this.now) }
     this.waiting.set(messageId, turn)
     // Queued now: the v2 stream gets it at its queued seq (session-log.ts).
     reliveSessionLogMessage(messageId)
@@ -1381,7 +1389,7 @@ export class PiRuntime {
    * A command shadows a skill of the same name. Then the workflows this
    * session can run by name (`source: 'workflow'`, listed as a template): the
    * project checkout's saved `workflows/<name>.js` and the bundled
-   * ones, as Claude Code lists saved and bundled workflows as `/name`.
+   * ones, each as `/name`.
    */
   commandList(): Array<{ name: string; description: string; source: 'command' | 'skill' | 'workflow'; template: string; hints: string[]; agents?: string[] }> {
     const commands = this.commandEntries()
@@ -1397,7 +1405,7 @@ export class PiRuntime {
   /** The workflows a `/name` command runs: none where the agent may not run a workflow. */
   private workflowCommands(): Array<{ name: string; description: string; source: 'workflow'; template: string; hints: string[] }> {
     if (!this.rootToolAllowed('workflow') || !this.cloudTarget()) return []
-    const checkout = this.env.KORTIX_META_AGENT !== '1' && existsSync(join(this.workspace, '.git')) ? this.workspace : null
+    const checkout = existsSync(join(this.workspace, '.git')) ? this.workspace : null
     const saved = checkout ? listCheckout(checkout) : []
     const entry = (name: string, description: string) => ({ name, description, source: 'workflow' as const, template: '', hints: ['$ARGUMENTS'] })
     return [
@@ -1612,6 +1620,7 @@ export class PiRuntime {
     this.turnPromptMapped = false
     this.turnPromptRelived = false
     this.steerReads.clear()
+    turn.clock?.started()
     this.hooks.onTurnBegin?.({ rootId: this.rootId, messageId: turn.messageId })
     // A runner's turn starts failed until its workflow ends done (a spent runner's: with its run's outcome). On a
     // caller, a notice header only asks for an API read of that runner now; no prompt text decides a run's end.
@@ -1710,6 +1719,7 @@ export class PiRuntime {
           status: outcome === 'error' ? 'error' : 'idle',
           ...(error ? { error } : {}),
           ...(finalText ? { finalText } : {}),
+          ...(turn.clock?.timing() ? { timing: turn.clock.timing() } : {}),
         })
     }
     if (abandoned) return
@@ -1729,7 +1739,14 @@ export class PiRuntime {
     this.hooks.onSteerRead?.({ rootId: this.rootId, messageId: next.messageId })
     let resolveNext!: (outcome: TurnOutcome) => void
     const nextOutcome = new Promise<TurnOutcome>((r) => (resolveNext = r))
-    await this.runTurn({ messageId: next.messageId, input: next.input, agent: this.agentName, resolve: resolveNext, outcome: nextOutcome })
+    await this.runTurn({
+      messageId: next.messageId,
+      input: next.input,
+      agent: this.agentName,
+      resolve: resolveNext,
+      outcome: nextOutcome,
+      clock: new TurnClock(this.now(), this.now),
+    })
   }
 
   /**
@@ -2045,6 +2062,45 @@ export class PiRuntime {
     return this.recordContext() ? [contextRecord({ session: () => this.loggedSession() })] : []
   }
 
+  /**
+   * The Kortix harness (`kortix-harness/`) runs every session's agent. Only a space's watcher and a
+   * router keep prompts of their own (WATCHER_PROMPT, FRONT_PROMPT).
+   */
+  private kortixHarness(): boolean {
+    return !this.subagentContext.watcher && !this.subagentContext.front
+  }
+
+  /** The harness's own extensions (`kortix-harness/`). */
+  private builtinExtensions(): InlineExtension[] {
+    if (!this.kortixHarness()) return []
+    return [
+      harnessExtension({
+        workspace: this.workspace,
+        // The base tool: it carries the sequential execution mode (two bash calls in one step run in turn).
+        piBash: this.baseTools.find((tool) => tool.name === 'bash')!,
+        deliver: (notice, key) => this.postTaskNotice(notice, key),
+      }),
+    ]
+  }
+
+  /** Post a Monitor event into this session: the API writes the notice and delivers it like a finished subagent's report. */
+  private async postTaskNotice(notice: Parameters<DeliverNotice>[0], key: string): Promise<void> {
+    const plane = this.controlPlane()
+    if (!plane) return
+    const { event } = notice
+    const answer = await callApi(plane, 'POST', sessionPath(plane.projectId, plane.sessionId, '/task-notices'), {
+      monitor_id: notice.monitorId,
+      description: notice.description,
+      event: event.kind,
+      ...(event.kind === 'lines' ? { lines: event.lines } : {}),
+      ...(event.kind === 'ended' ? { exit_code: event.exitCode } : {}),
+      ...(event.kind === 'expired' ? { after_s: event.afterSeconds } : {}),
+      ...(event.kind === 'failed' ? { error: event.error } : {}),
+      key,
+    })
+    if (answer.status >= 300) logger.warn('[pi] task notice refused', { status: answer.status, key })
+  }
+
   private turnExtension(): InlineExtension {
     return {
       name: 'kortix-turn',
@@ -2297,12 +2353,15 @@ export class PiRuntime {
       workflowRuns: () => this.workflows,
       compiledAgents: () => this.compiled?.agent ?? {},
       builtInSubagents: () => !this.v3(),
-      // Never the calling agent itself (kortix.yaml `subagents` refuses its own name): with `mode`
-      // gone, a primary session agent is a named type too.
+      // Never the calling agent itself: with `mode` gone, a primary session agent is a named type too.
+      // A `permission.task` deny still holds for a release compiled before 2026-12-07 (kortix.yaml `subagents`).
       subagentAllowed: (name) => name !== this.agentName && this.permissions.rule('task', { subagent_type: name }) !== 'deny',
       codemodeOnly: () => this.codemodeMode === 'only',
       // My Kortix's box (the coordinator): its config declares only itself, and every hand-off names a project agent.
       anyProjectAgent: () => this.env.KORTIX_META_AGENT === '1',
+      // A box holds only its own agent's config: a hand-off names another project agent as a separate
+      // session, and the API decides whether this agent may call it (the agent boundary's `@call`).
+      namesProjectAgents: () => this.cloudTarget() !== null,
       // The router (front.ts): every `agent` call reaches one named worker, as an agent of its roster.
       frontRouter: () => {
         if (!this.subagentContext.front) return null
@@ -2349,8 +2408,7 @@ export class PiRuntime {
         }
       },
       workflowStateDir: () => join(resolveKortixRuntimeStateDirectory(this.env), 'workflows'),
-      // My Kortix's box has no project files on purpose, whatever its workspace holds.
-      projectCheckout: () => (this.env.KORTIX_META_AGENT !== '1' && existsSync(join(this.workspace, '.git')) ? this.workspace : null),
+      projectCheckout: () => (existsSync(join(this.workspace, '.git')) ? this.workspace : null),
       projectApi: () => {
         const cloud = this.cloudTarget()
         return cloud ? { apiUrl: cloud.apiUrl, projectId: cloud.projectId, token: cloud.token } : null
@@ -2461,7 +2519,7 @@ export class PiRuntime {
     // A workflow runs `agent` calls, and the multi-agent tools talk to the sessions it starts: they follow the
     // agent tool's grant, unless the agent's `tools` names them.
     if (DELEGATION_TOOLS.includes(name) && !Object.hasOwn(this.compiledAgent()?.tools ?? {}, name)) {
-      // A teammate keeps messaging and the task list, as Claude Code adds them to every teammate.
+      // A teammate keeps messaging and the task list.
       if (name !== 'workflow' && this.subagentContext.teamLead) return true
       if (name !== 'workflow' && this.subagentContext.tools?.includes(name)) return true
       return this.rootToolAllowed('agent') || this.rootToolAllowed('task')
@@ -2701,6 +2759,13 @@ export class PiRuntime {
       return
     }
     for (const frame of frames) this.publish(frame, frame.transcriptOnly ? { transcriptOnly: true } : undefined)
+    // The running turn's time to first output (turn-clock.ts). After the translation: `message_start` mints the id.
+    const clock = this.active?.clock
+    if (clock && event.type === 'message_start' && event.message.role === 'assistant') clock.replyStarted(event.message, this.adapter.messageId)
+    if (clock && event.type === 'message_update') {
+      const kind = firstOutputOf(event.assistantMessageEvent)
+      if (kind) clock.outputArrived(kind)
+    }
   }
 
   /** Sequence one wire frame onto the bus AND fold it into the transcript. */
@@ -2884,6 +2949,8 @@ export class PiRuntime {
   }
 
   private thinkingLevel(variant: string | undefined, selected: SelectedModel | null = this.selected): ModelThinkingLevel {
+    // The harness runs every call at high reasoning effort unless the agent or the prompt picks another.
+    if (!variant && this.kortixHarness() && selected?.variants.includes('high')) return 'high'
     if (!selected || !variant) return 'off'
     return selected.variants.includes(variant) ? (variant as ModelThinkingLevel) : 'off'
   }
@@ -2933,17 +3000,30 @@ export class PiRuntime {
     child?: { base: string; tools: AgentTool<any, any>[]; policy: PermissionPolicy; interactive: false; codemode?: CodemodeMode },
   ): string {
     if (!child && this.subagentContext.watcher) return WATCHER_PROMPT
+    // The Kortix harness: its prompt and the agent's own instructions lead; the session's context
+    // sections follow as before; the old behavior sections do not.
+    const harness = !child && this.kortixHarness()
     // A router's own prompt leads; its agent's instructions, skills and capabilities follow, since it now works too.
     const front = !child && this.subagentContext.front
     // An inline agent's instructions (`kortix.agent.instructions`) replace its agent's own prompt.
-    const parts = [front ? FRONT_PROMPT : child?.base || this.subagentContext.instructions || this.compiledAgent()?.prompt?.trim() || DEFAULT_SYSTEM_PROMPT]
+    const instructions = this.subagentContext.instructions || this.compiledAgent()?.prompt?.trim()
+    const parts = [
+      harness
+        ? harnessSystemPrompt({
+            instructions,
+            skills: this.skills.filter((skill) => this.skillVisible(this.policy, skill.name)).map((skill) => ({ name: skill.name, dir: skill.baseDir, description: skill.description })),
+            devEnv: this.cfg.workspaceVolume ? { setupNotePath: WORKSPACE_SETUP_NOTE_PATH, branch: this.env.KORTIX_BRANCH_NAME?.trim() || undefined } : undefined,
+            personalMemory: existsSync('/drives/me'),
+          })
+        : front ? FRONT_PROMPT : child?.base || instructions || DEFAULT_SYSTEM_PROMPT,
+    ]
     // pi's own context-file format. pi's own loader stays off (`noContextFiles`): it reads `/workspace` and its ancestors, for the root only.
     if (this.instructions) parts.push(`<project_instructions path="${this.instructions.name}">\n${this.instructions.text}\n</project_instructions>`)
     // pi appends the working directory (and package skills) to the root's prompt.
     // A subagent skips the root's `before_agent_start` (turnExtension): it is told today's date when it starts.
     if (child) parts.push(`Working directory: ${this.workspace}`, todayLine(this.now()))
     const skills = this.skills.filter((skill) => this.skillVisible(child?.policy ?? this.policy, skill.name))
-    if (skills.length > 0) parts.push(this.coding!.formatSkillsForPrompt(skills))
+    if (skills.length > 0 && !harness) parts.push(this.coding!.formatSkillsForPrompt(skills))
     const capabilities = this.readInstruction(SECRET_CAPABILITIES_INSTRUCTION_PATH)
     if (capabilities) parts.push(capabilities)
     const releaseNotice = this.releases?.notice()
@@ -2963,13 +3043,8 @@ export class PiRuntime {
       inProcessChild: Boolean(child),
     })
     if (ids) parts.push(ids)
-    parts.push(
-      [
-        '## Runtime capabilities',
-        `Registered tools: ${(child?.tools ?? this.agent?.state.tools ?? this.baseTools).map((t) => t.name).join(', ')}.`,
-        'Call tools normally; the runtime asks the user for permission when the project policy requires it.',
-        // pi's own codemode guideline; Kortix builds the prompt itself, so pi's prompt builder never adds it.
-        ...(() => {
+    // pi's own codemode guideline; Kortix builds the prompt itself, so pi's prompt builder never adds it.
+    const codemodeLines = (() => {
           const toolList = child ? child.tools : this.agent?.state.tools
           if (!toolList?.some((t) => t.name === CODEMODE_TOOL)) return []
           if ((child ? child.codemode : this.codemodeMode) !== 'only')
@@ -2983,12 +3058,19 @@ export class PiRuntime {
           return [show
             ? 'Call show directly to present outputs. Every other tool runs from a codemode script: `await tools.<name>(args)`.'
             : 'Every tool call runs from a codemode script: `await tools.<name>(args)`.']
-        })(),
+        })()
+    // The harness prompt already says how tools work; codemode still gets its guideline.
+    if (harness && codemodeLines.length > 0) parts.push(codemodeLines.join('\n'))
+    if (!harness) parts.push(
+      [
+        '## Runtime capabilities',
+        `Registered tools: ${(child?.tools ?? this.agent?.state.tools ?? this.baseTools).map((t) => t.name).join(', ')}.`,
+        'Call tools normally; the runtime asks the user for permission when the project policy requires it.',
+        ...codemodeLines,
         ...(child ? [] : ['Use question to collect answers through the interactive question UI.']),
       ].join('\n'),
     )
-    parts.push(HOW_YOU_WRITE)
-    parts.push(ACT_BEFORE_YOU_ASK)
+    if (!harness) parts.push(HOW_YOU_WRITE, ACT_BEFORE_YOU_ASK)
     // People write to the root; a subagent's task comes from its parent agent.
     if (!child) parts.push(PROMPT_AUTHOR_SECTION)
     if (!child && this.subagentContext.frontThread) parts.push(FRONT_WORKER_NOTE)
