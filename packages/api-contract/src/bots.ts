@@ -75,6 +75,15 @@ export function botMemoryLayerKey(botId: string, scope: 'bot' | 'mine'): string 
 export const BotVisibilitySchema = z.enum(['private', 'workspace']);
 
 /**
+ * runtime_context key on a Bot chat session (v1): how the agent talks in a
+ * one-to-one chat. The box adds it to the system prompt after the agent's own
+ * prompt. Only the API writes it (a person cannot set a `kortix.` key).
+ */
+export const AGENT_CHAT_NOTE_CONTEXT_KEY = 'kortix.agent.chat_note';
+/** Longest `AGENT_CHAT_NOTE_CONTEXT_KEY` value (one runtime_context value is at most 4,096 chars). */
+export const AGENT_CHAT_NOTE_MAX = 4_000;
+
+/**
  * Experimental capabilities a Bot may use. Each one also needs its workspace
  * flag: `vault` (agent_vault), `payments` (agent_payments), `browser`
  * (platinum_browser), `email` (email_channel), `phone` (phone_channel).
