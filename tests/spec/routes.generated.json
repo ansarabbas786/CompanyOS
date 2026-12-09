@@ -1,7 +1,7 @@
 {
   "generatedAt": "static",
-  "count": 2028,
-  "aliases": 807,
+  "count": 2044,
+  "aliases": 814,
   "routes": [
     {
       "method": "GET",
@@ -1226,6 +1226,10 @@
       "path": "/v1/admin/api/projects/:id/features"
     },
     {
+      "method": "POST",
+      "path": "/v1/admin/api/projects/:id/project-folder/import"
+    },
+    {
       "method": "PUT",
       "path": "/v1/admin/api/projects/:id/restricted-models"
     },
@@ -1530,6 +1534,10 @@
       "path": "/v1/billing/transactions/summary"
     },
     {
+      "method": "POST",
+      "path": "/v1/billing/trial"
+    },
+    {
       "method": "GET",
       "path": "/v1/billing/usage-history"
     },
@@ -1690,6 +1698,21 @@
       "path": "/v1/connectors/oauth2/client-metadata.json"
     },
     {
+      "method": "GET",
+      "path": "/v1/connectors/projects/:workspaceId/access",
+      "aliasOf": "/v1/connectors/workspaces/:workspaceId/access"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/connectors/projects/:workspaceId/agents/:agentName/access",
+      "aliasOf": "/v1/connectors/workspaces/:workspaceId/agents/:agentName/access"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/connectors/projects/:workspaceId/agents/:agentName/access/:slug",
+      "aliasOf": "/v1/connectors/workspaces/:workspaceId/agents/:agentName/access/:slug"
+    },
+    {
       "method": "POST",
       "path": "/v1/connectors/projects/:workspaceId/attachments",
       "aliasOf": "/v1/connectors/workspaces/:workspaceId/attachments"
@@ -1728,6 +1751,11 @@
       "method": "DELETE",
       "path": "/v1/connectors/projects/:workspaceId/connectors/:slug",
       "aliasOf": "/v1/connectors/workspaces/:workspaceId/connectors/:slug"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/connectors/projects/:workspaceId/connectors/:slug/access",
+      "aliasOf": "/v1/connectors/workspaces/:workspaceId/connectors/:slug/access"
     },
     {
       "method": "GET",
@@ -1885,6 +1913,18 @@
       "aliasOf": "/v1/connectors/workspaces/:workspaceId/sessions/:sessionId/connect-requests"
     },
     {
+      "method": "GET",
+      "path": "/v1/connectors/workspaces/:workspaceId/access"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/connectors/workspaces/:workspaceId/agents/:agentName/access"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/connectors/workspaces/:workspaceId/agents/:agentName/access/:slug"
+    },
+    {
       "method": "POST",
       "path": "/v1/connectors/workspaces/:workspaceId/attachments"
     },
@@ -1915,6 +1955,10 @@
     {
       "method": "DELETE",
       "path": "/v1/connectors/workspaces/:workspaceId/connectors/:slug"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/connectors/workspaces/:workspaceId/connectors/:slug/access"
     },
     {
       "method": "GET",
@@ -4758,6 +4802,11 @@
     },
     {
       "method": "PUT",
+      "path": "/v1/projects/:workspaceId/sessions/:sessionId/agent",
+      "aliasOf": "/v1/workspaces/:workspaceId/sessions/:sessionId/agent"
+    },
+    {
+      "method": "PUT",
       "path": "/v1/projects/:workspaceId/sessions/:sessionId/archive",
       "aliasOf": "/v1/workspaces/:workspaceId/sessions/:sessionId/archive"
     },
@@ -5002,6 +5051,11 @@
       "aliasOf": "/v1/workspaces/:workspaceId/sessions/:sessionId/previews"
     },
     {
+      "method": "POST",
+      "path": "/v1/projects/:workspaceId/sessions/:sessionId/prompt-timings",
+      "aliasOf": "/v1/workspaces/:workspaceId/sessions/:sessionId/prompt-timings"
+    },
+    {
       "method": "GET",
       "path": "/v1/projects/:workspaceId/sessions/:sessionId/prompts",
       "aliasOf": "/v1/workspaces/:workspaceId/sessions/:sessionId/prompts"
@@ -5170,6 +5224,11 @@
       "method": "POST",
       "path": "/v1/projects/:workspaceId/sessions/:sessionId/stop",
       "aliasOf": "/v1/workspaces/:workspaceId/sessions/:sessionId/stop"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/projects/:workspaceId/sessions/:sessionId/task-notices",
+      "aliasOf": "/v1/workspaces/:workspaceId/sessions/:sessionId/task-notices"
     },
     {
       "method": "GET",
@@ -8256,6 +8315,10 @@
     },
     {
       "method": "PUT",
+      "path": "/v1/workspaces/:workspaceId/sessions/:sessionId/agent"
+    },
+    {
+      "method": "PUT",
       "path": "/v1/workspaces/:workspaceId/sessions/:sessionId/archive"
     },
     {
@@ -8451,6 +8514,10 @@
       "path": "/v1/workspaces/:workspaceId/sessions/:sessionId/previews"
     },
     {
+      "method": "POST",
+      "path": "/v1/workspaces/:workspaceId/sessions/:sessionId/prompt-timings"
+    },
+    {
       "method": "GET",
       "path": "/v1/workspaces/:workspaceId/sessions/:sessionId/prompts"
     },
@@ -8585,6 +8652,10 @@
     {
       "method": "POST",
       "path": "/v1/workspaces/:workspaceId/sessions/:sessionId/stop"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/:workspaceId/sessions/:sessionId/task-notices"
     },
     {
       "method": "GET",

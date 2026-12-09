@@ -189,6 +189,11 @@ const GENERIC_SURFACES_NOTE =
  * `computer` connector. The platform-wide `TUNNEL_ENABLED` env is the only gate.
  */
 const FLAGS: readonly FeatureFlagDef[] = [
+  // `desktop_toolbar` graduated (2026-12-07): in the desktop app the title bar
+  // holds the sidebar toggle with Back and Forward, the sidebar foot holds the
+  // workspace, Search and Help in one row, and Settings shows the same toolbar.
+  // The web app never read it. A stored `experimental.desktop_toolbar` override
+  // is inert; the API still sends `true` to older clients.
   // `marketplace` withdrawn (2026-11-20): the marketplace was removed (11
   // installs in the 90 days before). Its routes answer 410 (routes/retired.ts).
   // The API no longer lists, resolves or accepts the key. A stored
@@ -765,12 +770,13 @@ const FLAGS: readonly FeatureFlagDef[] = [
       '(`configSourceFor`, projects/config-source/index.ts). A session created then records the volume version its ' +
       'agent roster was read at (`project_sessions.metadata.config_version`); only the create compile reads it. ' +
       'Restart, open and reload compile at the session\'s `base_ref`: the current head, or git when the flag is off. ' +
-      'Until plan task P4 writes to the volume, a workspace served from its volume refuses every config write to its ' +
-      'default branch (409 `served_from_config_volume`: the commit writer, change-request merges), and the git proxy ' +
-      'refuses a push that changes a config path on any branch (`served_from_config_volume`, naming `kortix config ' +
-      'push`); to make ' +
-      'an urgent change an operator turns the flag off, and reads return to git, which equals the volume because no ' +
-      'write landed after the import. ' + GENERIC_SURFACES_NOTE + ' KORTIX_CONFIG_VOLUMES=on makes it the default ' +
+      'A workspace served from its volume refuses every config write to its default branch (409 ' +
+      '`served_from_config_volume`: the commit writer, change-request merges), and the git proxy refuses a push that ' +
+      'changes a config path on any branch (`served_from_config_volume`, naming `kortix config push`). Config writes ' +
+      'land on the volume, and the git export writes each version to the repository as one commit ' +
+      '(projects/config-git-export). Turning the flag on makes the export due at once; turning it off first waits, ' +
+      'at most 45 s and while the flag is still on, for the export to hold every version, and then reads return to ' +
+      'git. ' + GENERIC_SURFACES_NOTE + ' KORTIX_CONFIG_VOLUMES=on makes it the default ' +
       'for every project without its own choice, KORTIX_CONFIG_VOLUMES=off is the kill switch (the flag resolves off ' +
       'for every project, whatever is stored), unset leaves it to each project (default off). With the switch off, ' +
       'a read at a config volume version id still reaches Platinum, because git cannot serve that version.',
@@ -909,23 +915,6 @@ const FLAGS: readonly FeatureFlagDef[] = [
       'lists artifacts with their folders. No route reads it. BOX: listed in KORTIX_FEATURE_FLAGS like every enabled flag; nothing in the box reads it.',
   },
   {
-    key: 'desktop_toolbar',
-    name: 'Desktop toolbar',
-    description: 'In the desktop app, the title bar holds the sidebar toggle with Back and Forward, the sidebar foot holds the workspace, Search and Help in one row, and Settings shows the same toolbar in place of your name. Off, the desktop app keeps its earlier title bar. The web app is unchanged.',
-    stability: 'experimental',
-    // Work in progress (2026-12-05): the desktop title-bar toolbar from #13720 waits behind this
-    // flag until it is reviewed on every platform.
-    wip: true,
-    available: () => true,
-    platformDefault: () => false,
-    enforcement: 'ui-only',
-    enforcementNote:
-      'UI-ONLY: in the Electron desktop app, the project sidebar header (project-sidebar.tsx) draws DesktopWindowNav (toggle, Back, Forward), ' +
-      'its foot one row (workspace, Search, Help), the project shell draws Back and Forward after the collapsed toggle (project-shell.tsx), and ' +
-      'Settings swaps its identity header for the toolbar (settings-panel-body.tsx). Off, those surfaces are as before. The web app never reads it. ' +
-      'No route reads it. BOX: listed in KORTIX_FEATURE_FLAGS like every enabled flag; nothing in the box reads it.',
-  },
-  {
     key: 'untrusted_sessions',
     name: 'Untrusted sessions',
     description:
@@ -940,6 +929,24 @@ const FLAGS: readonly FeatureFlagDef[] = [
       'BEHAVIORAL: channel delivery always marks the session untrusted (shared/session-trust.ts). While the flag is off the agent rule gate ' +
       '(middleware/agent-operation-gate.ts) and the connector gateway (connectors/db-deps-gateway.ts sessionTrust) read every session as a principal, ' +
       'so nothing is held or refused for it; on, the untrusted rules apply (iam/kortix-rules.ts untrustedDecision, gateway writes ask).',
+  },
+  {
+    key: 'artifact_feature_flag',
+    name: 'Artifact editors',
+    description:
+      'Docs, sheets and slides open as editors: a doc as a page with tabs and a toolbar, an Excel or CSV file as a spreadsheet with formulas and formatting, each with a chat beside it. Create and the sidebar make a blank doc or sheet, or ask an agent for slides. Off, docs and sheets open read-only and Create makes none of them. Work in progress.',
+    stability: 'experimental',
+    // Work in progress (2026-12-08): the doc page editor (#14056) and the sheet editor ship dark
+    // until they are tested further; slides join this flag when they are built.
+    wip: true,
+    available: () => true,
+    platformDefault: () => false,
+    enforcement: 'ui-only',
+    enforcementNote:
+      'UI-ONLY: on, the web app opens a doc artifact in the page editor and an .xlsx/.csv/.tsv artifact in the sheet editor, ' +
+      'and the library Create menu and the sidebar + make a doc or a sheet and offer Slides (a new agent session). Off, a doc opens as its rendered page ' +
+      'and a sheet in the read-only file preview, Create offers none of the three, and the sidebar + is hidden. The publish and save routes stay open: an agent ' +
+      'still publishes and edits docs and sheets. No route reads it. BOX: listed in KORTIX_FEATURE_FLAGS like every enabled flag; nothing in the box reads it.',
   },
 ];
 

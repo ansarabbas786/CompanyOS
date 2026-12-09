@@ -361,6 +361,18 @@ export const DEPRECATIONS: readonly Deprecation[] = [
       }),
   },
   {
+    id: 'agent-subagents',
+    since: '2026-12-07',
+    summary:
+      "`subagents` changes nothing: an agent may call any agent, and a person limits which ones under Call other agents on the agent's Kortix page. Delete this line.",
+    apply: (doc) =>
+      agentBlocks(doc).flatMap(([name, block]) => {
+        if (!block.has('subagents')) return [];
+        deleteKeepingComments(block, 'subagents');
+        return [`agents.${name}.subagents`];
+      }),
+  },
+  {
     id: 'drop-kortix-version',
     since: '2026-10-30',
     summary: '`kortix_version` is obsolete: the format has no version. Delete the line.',
@@ -552,7 +564,7 @@ export const DEPRECATIONS: readonly Deprecation[] = [
     since: '2026-10-19',
     summary:
       'a retired Kortix tool name does nothing: it is removed from the list, unless the project registers its own tool under that name. ' +
-      'For `memory`: agents edit `memory/` with the file tools, and My Kortix remembers each person with `kortix_memory`.',
+      'For `memory`: agents edit `memory/` with the file tools, and My Kortix remembers each person with `kortix memory.me.agent.*`.',
     apply: (doc) => {
       // `tools.memory: tools/memory.ts` (an ejected copy) keeps `memory` a live project tool.
       const registry = doc.get('tools', true);

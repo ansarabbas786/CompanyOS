@@ -77,27 +77,8 @@ afterAll(() => {
 
 const DAY = 24 * 60 * 60 * 1000;
 
-/** Three agents: `worker` (the governed sessions' agent), `narrow` (less) and `wide` (also `project.skill.write`). */
-const ROSTER = [
-  'default_agent: worker',
-  'agents:',
-  '  worker:',
-  '    tools: "*"',
-  '    kortix_permissions: [project.agent.write, project.file.write]',
-  '    connectors: []',
-  '    secrets: []',
-  '  wide:',
-  '    tools: "*"',
-  '    kortix_permissions: [project.agent.write, project.file.write, project.skill.write]',
-  '    connectors: []',
-  '    secrets: []',
-  '  narrow:',
-  '    tools: "*"',
-  '    kortix_permissions: [project.agent.write]',
-  '    connectors: []',
-  '    secrets: []',
-  '',
-].join('\n');
+/** Three agents (`worker`, `wide`, `narrow`) and the Kortix connector rule that lets agents configure them. */
+const { ROSTER } = await import('./helpers/held-change-fixtures');
 
 /** Synthetic, assembled at runtime: no literal a secret scanner flags. */
 const FAKE_TOKEN = ['ghp', Array.from({ length: 36 }, (_, i) => 'aB3dE5gH7jK9mN2pQ4sT6vW8yZ'[(i * 7) % 26]).join('')].join('_');
@@ -211,8 +192,11 @@ describe('when a change is held', () => {
       default_agent: 'narrow',
       held: true,
       change_request: { cr_id: cr!.crId, number: cr!.number, url: expect.stringContaining(`/workspaces/${w.projectId}/review?id=cr%3A${cr!.crId}`) },
+      // Why it waits, as the web and mobile cards say it.
+      reason: { code: 'automerge', text: 'The agent may not apply config changes on its own.' },
       message: expect.stringContaining(`change request #${cr!.number}`),
     });
+    expect(r.body.message).toEndWith('The agent may not apply config changes on its own.');
     expect(headOf(w)).toBe(base);
     expect(commitsSince(mark)).toEqual([]);
     expect(cr).toMatchObject({ status: 'open', baseRef: 'main', headRef: `held:${writers.sessionId}`, originSessionId: writers.sessionId, createdBy: writers.ownerId });
@@ -283,7 +267,13 @@ describe('when a change is held', () => {
     expect(read.status).toBe(200);
     const base = headOf(w);
     const r = await call(bearer, 'PUT', `/v1/projects/${w.projectId}/agents/worker/config`, { ...(read.body.block as object), title: `synthetic ${FAKE_TOKEN}` });
+    // The answer names the check's reason in the record's sentence, which counts findings and names no file.
+    // Read before any toMatchObject: Bun writes the matchers into the object it matched.
+    const reason = r.body.reason as { code: string; text: string };
     expect(r).toMatchObject({ status: 202, body: { held: true, agent: 'worker' } });
+    expect(reason.code).toBe('config_secret_detected');
+    expect(reason.text).toContain('looks like a secret (1 finding)');
+    expect(reason.text).not.toContain('kortix.yaml');
     expect(headOf(w)).toBe(base);
     const [cr] = await requestsOf(w);
     expect((cr!.metadata as { held_change: { reason: string } }).held_change.reason).toBe('config_secret_detected');
@@ -478,6 +468,7 @@ describe('the config version routes (save, restore, revert) ask the same rule', 
       status: 'held',
       held: true,
       change_request: { cr_id: cr!.crId, number: cr!.number, url: expect.stringContaining(`/workspaces/${w.projectId}/review?id=cr%3A${cr!.crId}`) },
+      reason: { code: 'automerge', text: 'The agent may not apply config changes on its own.' },
       message: expect.stringContaining(`change request #${cr!.number}`),
     });
     const restored = await call(bearer, 'POST', configPath(w, '/restore'), { version: imported, paths: ['docs/b.md'] });
