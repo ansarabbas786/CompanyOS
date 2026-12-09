@@ -23,6 +23,7 @@ import { SESSION_PROMPT_REASONS } from './wire-values';
 export * from './memory';
 export * from './goals';
 export * from './bots';
+export * from './needs-you';
 export * from './evals';
 export * from './config-change';
 export * from './wire-values';
