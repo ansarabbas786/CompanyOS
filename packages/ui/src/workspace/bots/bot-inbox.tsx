@@ -1,324 +1,144 @@
 'use client';
 
-import type { Bot, BotInboxItem } from '@kortix/sdk';
-import { useBotInbox, useResolveBotInboxItem } from '@kortix/sdk/react';
-import { CaretRightIcon, FileTextIcon, LinkSimpleIcon } from '@phosphor-icons/react';
+import type { NeedsYouItem } from '@kortix/sdk';
+import { useNeedsYou } from '@kortix/sdk/react';
+import { CaretRightIcon } from '@phosphor-icons/react';
 import { formatDistanceToNowStrict } from 'date-fns';
-import { type KeyboardEvent, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useId, useState } from 'react';
 
 import { useTranslations } from '../../i18n';
+import { uiRoutes } from '../../lib/routes';
 import { cn } from '../../lib/utils';
 import { Button } from '../../primitives/button';
+import { CountBadge } from '../../primitives/count-badge';
 import { ErrorState } from '../../primitives/error-state';
 import { InlineMetaTime } from '../../primitives/inline-meta';
-import { Label } from '../../primitives/label';
 import Loading from '../../primitives/loading';
-import { Textarea } from '../../primitives/textarea';
-import { errorToast } from '../../primitives/toast';
+import { UiLink as Link } from '../../providers/ui-provider';
 import { shortRelative } from '../../session/actions/project-session-list-helpers';
+import { SessionStatusMark } from '../../session/list/session-status-mark';
 
 /**
- * Typed answers and notes, by `item_id`. Answering removes the item at once
- * (the write is optimistic), so its field unmounts. A refused answer brings
- * the item back, and this map gives the remounted field its text again. The
- * entry goes when the server accepts the answer. Module scope: it outlives
- * the item's component, and the text never leaves this tab.
+ * Where an item is resolved: its `href` is relative to the workspace
+ * (`/review?item=…`, `/sessions/<id>`), so it hangs off the workspace's own
+ * route. Each item keeps the resolve path of the store it came from. Pure.
  */
-const drafts = new Map<string, string>();
-
-/** A link the inbox opens in a new tab; anything else that names a file opens in the panel. */
-const isUrl = (link: string) => /^https?:\/\//i.test(link);
-
-/** What a link chip shows: a URL's host and path, a path's file name. The full link is its title. */
-function linkLabel(link: string): string {
-  if (!isUrl(link)) return link.split('/').filter(Boolean).pop() ?? link;
-  try {
-    const url = new URL(link);
-    return `${url.host}${url.pathname === '/' ? '' : url.pathname}`;
-  } catch {
-    return link;
-  }
+export function needsYouHref(projectId: string, item: Pick<NeedsYouItem, 'href'>): string {
+  const home = uiRoutes().project(projectId);
+  return `${home}${item.href.startsWith('/') ? '' : '/'}${item.href}`;
 }
 
 /**
- * "Needs you": the open items the Bot raised for the viewer, newest first,
- * then a collapsed "Resolved" group that loads when opened. Items are
- * separated by a hairline; nothing is boxed.
+ * "Needs you" for one Bot: what its sessions wait on the viewer for (the
+ * workspace's one feed, `useNeedsYou` with `bot`), newest first, then
+ * "Resolved today" folded under a toggle when anything was resolved. A row
+ * opens the item where it is resolved (a session, Review). Rows are
+ * hairline-free one-line entries on the Work tab's grid.
  */
-export function BotInbox({ projectId, bot, onOpenFile }: { projectId: string; bot: Bot; onOpenFile: (path: string) => void }) {
-  const t = useTranslations('botPage.inbox');
+export function BotNeedsYou({ projectId, botId }: { projectId: string; botId: string }) {
+  const t = useTranslations('bots.page.needsYou');
   const tPage = useTranslations('botPage');
-  const inbox = useBotInbox(projectId, bot.bot_id, { status: 'open' });
+  const feed = useNeedsYou(projectId, { bot: botId });
 
-  if (inbox.isLoading) {
+  if (feed.isLoading) {
     return (
       <div aria-busy className="flex justify-center py-10">
         <Loading className="size-5" />
       </div>
     );
   }
-  if (inbox.isError && !inbox.data) {
+  if (feed.isError && !feed.data) {
     return (
       <ErrorState
         size="sm"
         className="py-16"
         title={t('loadFailed')}
         action={
-          <Button variant="outline" size="sm" onClick={() => void inbox.refetch()}>
+          <Button variant="outline" size="sm" onClick={() => void feed.refetch()}>
             {tPage('tryAgain')}
           </Button>
         }
       />
     );
   }
-  const items = [...(inbox.data ?? [])].sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const open = feed.data?.items ?? [];
+  const resolved = feed.data?.resolved_today ?? [];
   return (
-    <div className="pb-4">
-      {items.length === 0 ? (
-        <p className="text-muted-foreground px-5 py-6 text-sm">{t('emptyTitle')}</p>
+    // `px-2.5` plus the row's `px-2.5` puts every glyph on the tab row's first label, as the Work tab.
+    <div className="space-y-3 px-2.5 py-2">
+      {open.length === 0 ? (
+        <p className="text-muted-foreground px-2.5 py-4 text-sm">{t('empty')}</p>
       ) : (
-        <ul className="divide-y">
-          {items.map((item) => (
-            <InboxItem key={item.item_id} projectId={projectId} botId={bot.bot_id} item={item} readOnly={!!bot.archived_at} onOpenFile={onOpenFile} />
+        <ul aria-label={t('label')}>
+          {open.map((item) => (
+            <NeedsYouRow key={item.id} projectId={projectId} item={item} />
           ))}
         </ul>
       )}
-      <ResolvedItems projectId={projectId} botId={bot.bot_id} onOpenFile={onOpenFile} />
+      {resolved.length > 0 ? <ResolvedToday projectId={projectId} items={resolved} /> : null}
     </div>
   );
 }
 
-/** "Resolved": a small header that toggles the answered items, read only when opened. */
-function ResolvedItems({ projectId, botId, onOpenFile }: { projectId: string; botId: string; onOpenFile: (path: string) => void }) {
-  const t = useTranslations('botPage.inbox');
+/** "Resolved today" and its count: a toggle that shows what was decided since the start of the day. */
+function ResolvedToday({ projectId, items }: { projectId: string; items: NeedsYouItem[] }) {
+  const t = useTranslations('bots.page.needsYou');
   const [open, setOpen] = useState(false);
   const listId = useId();
-  const resolved = useBotInbox(projectId, botId, { status: 'resolved', enabled: open });
-  const items = [...(resolved.data ?? [])].sort((a, b) => (b.resolved_at ?? b.created_at).localeCompare(a.resolved_at ?? a.created_at));
   return (
-    <section className="border-t pt-2">
+    <section>
       <button
         type="button"
         aria-expanded={open}
         aria-controls={listId}
         onClick={() => setOpen((value) => !value)}
-        className="text-muted-foreground hover:text-foreground focus-visible:ring-ring duration-fast mx-2.5 flex h-7 items-center gap-1 rounded-sm px-2.5 text-xs transition-colors outline-none focus-visible:ring-2"
+        className="text-muted-foreground hover:text-foreground focus-visible:ring-ring duration-fast flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs transition-colors outline-none focus-visible:ring-2"
       >
-        {t('resolved')}
+        {t('resolvedToday')}
+        <CountBadge count={items.length} />
         <CaretRightIcon aria-hidden className={cn('duration-fast size-3 transition-transform', open && 'rotate-90')} />
       </button>
       {open ? (
-        <div id={listId}>
-          {resolved.isLoading ? (
-            <div aria-busy className="flex justify-center py-4">
-              <Loading className="size-4" />
-            </div>
-          ) : resolved.isError && !resolved.data ? (
-            <p className="text-muted-foreground px-5 py-3 text-sm">{t('resolvedLoadFailed')}</p>
-          ) : items.length === 0 ? (
-            <p className="text-muted-foreground px-5 py-3 text-sm">{t('resolvedEmpty')}</p>
-          ) : (
-            <ul className="divide-y">
-              {items.map((item) => (
-                <li key={item.item_id} className="space-y-1 px-5 py-3">
-                  <ItemMeta item={item} at={item.resolved_at ?? item.created_at} />
-                  <p className="text-foreground text-sm font-medium break-words">{item.title}</p>
-                  {item.answer ? <p className="text-muted-foreground text-sm whitespace-pre-wrap break-words">{item.answer}</p> : null}
-                  {item.link ? (
-                    <div className="pt-1">
-                      <InboxLink link={item.link} onOpenFile={onOpenFile} />
-                    </div>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+        <ul id={listId}>
+          {items.map((item) => (
+            <NeedsYouRow key={item.id} projectId={projectId} item={item} resolved />
+          ))}
+        </ul>
       ) : null}
     </section>
   );
 }
 
-/** The kind as a small meta-ink label, and on the right how long ago, with the exact time on hover. */
-function ItemMeta({ item, at }: { item: BotInboxItem; at: string }) {
-  const t = useTranslations('botPage.inbox');
-  return (
-    <div className="text-muted-foreground flex items-center justify-between gap-2 text-xs">
-      <span>{t(`kind.${item.kind}`)}</span>
-      <span className="tabular-nums">
-        <InlineMetaTime date={at}>{shortRelative(formatDistanceToNowStrict(new Date(at), { addSuffix: false }))}</InlineMetaTime>
-      </span>
-    </div>
-  );
-}
-
-/** The body in meta ink, clamped to three lines with "Show more" when it runs longer. */
-function ItemBody({ body }: { body: string }) {
-  const t = useTranslations('botPage.inbox');
-  const ref = useRef<HTMLParagraphElement>(null);
-  const [expanded, setExpanded] = useState(false);
-  const [overflows, setOverflows] = useState(false);
-
-  useLayoutEffect(() => {
-    const node = ref.current;
-    if (!node || expanded) return;
-    const measure = () => setOverflows(node.scrollHeight > node.clientHeight + 1);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [body, expanded]);
-
-  return (
-    <div>
-      <p ref={ref} className={cn('text-muted-foreground text-sm whitespace-pre-wrap break-words', !expanded && 'line-clamp-3')}>
-        {body}
-      </p>
-      {overflows || expanded ? (
-        <button
-          type="button"
-          aria-expanded={expanded}
-          onClick={() => setExpanded((value) => !value)}
-          className="text-foreground hover:text-muted-foreground focus-visible:ring-ring duration-fast rounded-sm text-xs transition-colors outline-none focus-visible:ring-2"
-        >
-          {expanded ? t('showLess') : t('showMore')}
-        </button>
-      ) : null}
-    </div>
-  );
+/** A review or a change request waits on a review; every other kind blocks the agent on an answer. */
+function waitingOn(item: Pick<NeedsYouItem, 'kind'>): 'answer' | 'review' {
+  return item.kind === 'review' || item.kind === 'change_request' ? 'review' : 'answer';
 }
 
 /**
- * One open item: its kind and age, its title and body, the result under
- * review. A decision offers its options as buttons, the Bot's pick in the
- * secondary style and marked "(recommended)", and a note only when the
- * viewer asks for one. Review and permission take a written answer (⌘Enter /
- * Ctrl+Enter sends it); a report only needs "Mark as read". Answering removes
- * the item at once; a refusal brings it back with its draft and a toast.
+ * One item on one `h-8` line, as a Work row: the session status glyph (waits
+ * on the viewer, or done), the title in name ink while it waits, then what
+ * kind of ask it is and how long ago, with the exact time on hover.
  */
-function InboxItem({
-  projectId,
-  botId,
-  item,
-  readOnly,
-  onOpenFile,
-}: {
-  projectId: string;
-  botId: string;
-  item: BotInboxItem;
-  readOnly: boolean;
-  onOpenFile: (path: string) => void;
-}) {
-  const t = useTranslations('botPage.inbox');
-  const id = useId();
-  const resolve = useResolveBotInboxItem(projectId, botId);
-  const [answer, setAnswerState] = useState(() => drafts.get(item.item_id) ?? '');
-  const [noting, setNoting] = useState(() => !!drafts.get(item.item_id));
-  const report = item.kind === 'report';
-  const decision = item.options.length > 0;
-  const note = answer.trim();
-
-  const setAnswer = (value: string) => {
-    setAnswerState(value);
-    if (value) drafts.set(item.item_id, value);
-    else drafts.delete(item.item_id);
-  };
-  // `mutateAsync`, not `mutate` with callbacks: the item unmounts at once, and a
-  // per-call callback never runs after its component is gone. The promise does.
-  const send = (value: string | undefined) => {
-    const itemId = item.item_id;
-    resolve.mutateAsync({ itemId, ...(value ? { answer: value } : {}) }).then(
-      () => drafts.delete(itemId),
-      () => errorToast(report ? t('markReadFailed') : t('answerFailed')),
-    );
-  };
-
-  const answerField = (
-    <div className="space-y-1.5">
-      <Label htmlFor={`${id}-answer`} className="text-muted-foreground text-xs font-normal">
-        {decision ? t('noteLabel') : t('answerLabel')}
-      </Label>
-      <Textarea
-        id={`${id}-answer`}
-        value={answer}
-        minHeight={52}
-        maxHeight={200}
-        autoFocus={decision}
-        onChange={(event) => setAnswer(event.target.value)}
-        onKeyDown={(event: KeyboardEvent<HTMLTextAreaElement>) => {
-          if (decision || event.nativeEvent.isComposing) return;
-          if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && note) {
-            event.preventDefault();
-            send(note);
-          }
-        }}
-      />
-    </div>
-  );
-
+function NeedsYouRow({ projectId, item, resolved = false }: { projectId: string; item: NeedsYouItem; resolved?: boolean }) {
+  const t = useTranslations('bots.page.needsYou');
+  const at = item.resolved_at ?? item.created_at;
+  const kind = t(`kind.${item.kind}`);
   return (
-    <li className="space-y-3 px-5 py-4">
-      <div className="space-y-1">
-        <ItemMeta item={item} at={item.created_at} />
-        <p className="text-foreground text-sm font-medium break-words">{item.title}</p>
-        {item.body ? <ItemBody body={item.body} /> : null}
-      </div>
-      {item.link ? <InboxLink link={item.link} onOpenFile={onOpenFile} /> : null}
-      {readOnly ? null : report ? (
-        <Button variant="outline" size="sm" onClick={() => send(undefined)}>
-          {t('markRead')}
-        </Button>
-      ) : decision ? (
-        <div className="min-w-0 space-y-3">
-          <div className="flex flex-wrap items-center gap-2">
-            {/* The Bot's pick is the one secondary button: the panel holds no filled button. */}
-            {item.options.map((option) => (
-              <Button
-                key={option}
-                size="sm"
-                variant={option === item.recommended ? 'secondary' : 'outline'}
-                onClick={() => send(note ? `${option}\n\n${note}` : option)}
-              >
-                {option === item.recommended ? t('recommended', { option }) : option}
-              </Button>
-            ))}
-            {noting ? null : (
-              <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => setNoting(true)}>
-                {t('addNote')}
-              </Button>
-            )}
-          </div>
-          {noting ? answerField : null}
-        </div>
-      ) : (
-        <div className="min-w-0 space-y-3">
-          {answerField}
-          <Button variant="secondary" size="sm" disabled={!note} onClick={() => send(note)}>
-            {t('sendAnswer')}
-          </Button>
-        </div>
-      )}
+    <li className="hover:bg-hover duration-fast relative flex h-8 items-center gap-2 rounded-md px-2.5 transition-colors">
+      <span role="img" aria-label={resolved ? t('resolved') : kind} className="flex size-4 shrink-0 items-center justify-center">
+        <SessionStatusMark status={resolved ? 'done' : 'needs-you'} waitingOn={waitingOn(item)} />
+      </span>
+      <Link
+        href={needsYouHref(projectId, item)}
+        title={item.detail ?? undefined}
+        className="focus-visible:after:ring-ring flex min-w-0 flex-1 items-baseline gap-1.5 outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-2"
+      >
+        <span className={cn('min-w-0 truncate text-sm', resolved ? 'text-muted-foreground' : 'text-foreground')}>{item.title}</span>
+        <span className="text-muted-foreground shrink-0 text-xs">{kind}</span>
+      </Link>
+      <span className="text-muted-foreground relative z-10 w-10 shrink-0 text-right text-xs tabular-nums">
+        <InlineMetaTime date={at}>{shortRelative(formatDistanceToNowStrict(new Date(at), { addSuffix: false }))}</InlineMetaTime>
+      </span>
     </li>
-  );
-}
-
-/** A compact chip: a URL opens in a new tab; a workspace path opens the file in this panel. */
-function InboxLink({ link, onOpenFile }: { link: string; onOpenFile: (path: string) => void }) {
-  const className =
-    'text-foreground hover:bg-hover focus-visible:ring-ring duration-fast inline-flex h-7 max-w-full items-center gap-1.5 rounded-md border px-2 text-xs transition-colors outline-none focus-visible:ring-2';
-  const label = <span className="min-w-0 truncate font-mono">{linkLabel(link)}</span>;
-  if (isUrl(link)) {
-    return (
-      <a href={link} target="_blank" rel="noreferrer" title={link} className={className}>
-        <LinkSimpleIcon aria-hidden className="text-muted-foreground size-3.5 shrink-0" />
-        {label}
-      </a>
-    );
-  }
-  return (
-    <button type="button" title={link} className={className} onClick={() => onOpenFile(link)}>
-      <FileTextIcon aria-hidden className="text-muted-foreground size-3.5 shrink-0" />
-      {label}
-    </button>
   );
 }

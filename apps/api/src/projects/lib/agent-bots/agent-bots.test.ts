@@ -1,0 +1,241 @@
+/**
+ * Pure rules of Bots v1 (agent-bots/): the slug of a new Bot, the chat note
+ * and the pointer note, the access rule, and the pieces of the serializer.
+ * The DB rules are in `src/__tests__/integration-agent-bots.test.ts`.
+ */
+import { describe, expect, test } from 'bun:test';
+import { AGENT_CHAT_NOTE_MAX, BOT_LIMITS } from '@kortix/api-contract';
+import { SLUG_RE } from '@kortix/manifest-schema';
+import { BOT_HANDOFF_CLOSE, BOT_HANDOFF_OPEN, stampBotSender } from '@kortix/shared';
+import { agentBotAccess, botVisible, builtinBotRefusedKey } from './access';
+import { applyBotBlock } from './agent-write';
+import { agentChatBaseKey, newestFailedAttempt } from './chat-key';
+import { agentChatNote, agentChatPointerNote, agentChatVersion } from './chat-note';
+import { botVisibilityOf } from './grants';
+import { chatTailOf, chatUnread, visibleMessageText, type ChatLogRow } from './last-message';
+import { runTitleFromBrief, serializeAgentChatRun } from './runs';
+import { botSlugFor } from './slug';
+
+describe('botSlugFor', () => {
+  test('lowercase letters, digits and single dashes, valid for SLUG_RE', () => {
+    for (const name of ['Research Bot', '  Ünïcode   Näme!! ', 'a__b..c', 'X'.repeat(300), '!!!']) {
+      const slug = botSlugFor(name, new Set());
+      expect(slug).toMatch(/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/);
+      expect(SLUG_RE.test(slug)).toBe(true);
+      expect(slug.length).toBeLessThanOrEqual(128);
+    }
+    expect(botSlugFor('Research Bot', new Set())).toBe('research-bot');
+    expect(botSlugFor('!!!', new Set())).toBe('bot');
+  });
+
+  test('a taken slug gets -2, -3, … the first free one', () => {
+    expect(botSlugFor('Research', new Set(['research']))).toBe('research-2');
+    expect(botSlugFor('Research', new Set(['research', 'research-2']))).toBe('research-3');
+  });
+
+  test('never the platform agent or the default sentinel', () => {
+    expect(botSlugFor('My Kortix', new Set())).toBe('my-kortix');
+    expect(botSlugFor('mykortix', new Set())).toBe('mykortix-2');
+    expect(botSlugFor('default', new Set())).toBe('default-2');
+  });
+
+  test('a long name with a suffix stays within 128 characters', () => {
+    const name = 'a'.repeat(200);
+    const slug = botSlugFor(name, new Set(['a'.repeat(128)]));
+    expect(slug.endsWith('-2')).toBe(true);
+    expect(slug.length).toBeLessThanOrEqual(128);
+  });
+});
+
+describe('agentChatNote', () => {
+  test('DM style, the agent tool for long work, files, decisions, memory, the earlier log', () => {
+    const note = agentChatNote({ name: 'Ledger', driveEnabled: true });
+    expect(note.length).toBeLessThanOrEqual(AGENT_CHAT_NOTE_MAX);
+    expect(note).toContain('You are Ledger.');
+    expect(note).toContain('1-3 short sentences');
+    expect(note).toContain('ONE line with the outcome');
+    expect(note).toContain('`run_in_background: true`');
+    expect(note).toContain('`/drives/agent/Files/`');
+    expect(note).toContain('`show`');
+    expect(note).toContain('`question` tool');
+    expect(note).toContain('one fact per Markdown file in `/drives/agent/Memory/`');
+    expect(note).toContain('kortix sessions log <session_id> -n 50 --json');
+    expect(note).toContain('Never guess');
+  });
+
+  test('drive off: files stay in /workspace and the note says so; no memory folder', () => {
+    const note = agentChatNote({ name: 'Ledger', driveEnabled: false });
+    expect(note).toContain('`/workspace/`');
+    expect(note).toContain('Drive folder is turned off');
+    expect(note).not.toContain('/drives/agent');
+  });
+
+  test('a very long name keeps the note within the limit', () => {
+    expect(agentChatNote({ name: 'n'.repeat(10_000), driveEnabled: true }).length).toBeLessThanOrEqual(AGENT_CHAT_NOTE_MAX);
+  });
+});
+
+describe('agentChatVersion', () => {
+  const base = { note: 'note', title: 'Ledger', description: 'books', prompt: 'You keep the books.' };
+  test('stable for the same identity, whitespace at the ends ignored', () => {
+    expect(agentChatVersion(base)).toBe(agentChatVersion({ ...base, prompt: '  You keep the books.\n' }));
+  });
+  test('any identity change makes a new version', () => {
+    const v = agentChatVersion(base);
+    expect(agentChatVersion({ ...base, note: 'other' })).not.toBe(v);
+    expect(agentChatVersion({ ...base, title: 'Other' })).not.toBe(v);
+    expect(agentChatVersion({ ...base, description: 'other' })).not.toBe(v);
+    expect(agentChatVersion({ ...base, prompt: 'other' })).not.toBe(v);
+  });
+});
+
+describe('agentChatPointerNote', () => {
+  test('hidden handoff text: the earlier ids newest first, the log command, no reply', () => {
+    const ids = Array.from({ length: 25 }, (_, i) => `ses_${i}`);
+    const note = agentChatPointerNote(ids);
+    expect(note.startsWith(BOT_HANDOFF_OPEN)).toBe(true);
+    expect(note.endsWith(BOT_HANDOFF_CLOSE)).toBe(true);
+    expect(note).toContain('- ses_0');
+    expect(note).toContain(`- ses_${BOT_LIMITS.previous_sessions_max - 1}`);
+    expect(note).not.toContain(`- ses_${BOT_LIMITS.previous_sessions_max}\n`);
+    expect(note).toContain('kortix sessions log ses_0 -n 50 --json');
+    expect(note).toContain('Continue as the same Bot. Do not reply to this note.');
+  });
+});
+
+describe('agentBotAccess', () => {
+  const person = { userId: 'u1', mayWriteAgents: false, sessionBound: false };
+  const facts = { mayRun: true, enabled: true, builtin: false, ownerUserId: null as string | null };
+
+  test('use follows the agent gate and the enabled switch', () => {
+    expect(agentBotAccess(facts, person).use).toBe(true);
+    expect(agentBotAccess({ ...facts, mayRun: false }, person).use).toBe(false);
+    expect(agentBotAccess({ ...facts, enabled: false }, person).use).toBe(false);
+  });
+
+  test('configure and share: the Personal owner or an agent writer', () => {
+    expect(agentBotAccess(facts, person)).toEqual({ use: true, configure: false, share: false });
+    expect(agentBotAccess({ ...facts, ownerUserId: 'u1' }, person)).toEqual({ use: true, configure: true, share: true });
+    expect(agentBotAccess({ ...facts, ownerUserId: 'u2' }, person).configure).toBe(false);
+    expect(agentBotAccess(facts, { ...person, mayWriteAgents: true }).configure).toBe(true);
+  });
+
+  test('a session-bound credential never configures', () => {
+    expect(agentBotAccess({ ...facts, ownerUserId: 'u1' }, { ...person, mayWriteAgents: true, sessionBound: true })).toEqual({
+      use: true,
+      configure: false,
+      share: false,
+    });
+  });
+
+  test('My Kortix: configured only by agent writers, owners never count', () => {
+    expect(agentBotAccess({ ...facts, builtin: true, ownerUserId: 'u1' }, person).configure).toBe(false);
+    expect(agentBotAccess({ ...facts, builtin: true }, { ...person, mayWriteAgents: true }).configure).toBe(true);
+  });
+
+  test('visible when usable or configurable', () => {
+    expect(botVisible({ use: false, configure: false, share: false })).toBe(false);
+    expect(botVisible({ use: false, configure: true, share: true })).toBe(true);
+  });
+
+  test('My Kortix takes only drive_enabled and capabilities', () => {
+    expect(builtinBotRefusedKey({ drive_enabled: false, capabilities: [] })).toBeNull();
+    expect(builtinBotRefusedKey({ drive_enabled: false, name: 'x' })).toBe('name');
+    expect(builtinBotRefusedKey({ instructions: undefined })).toBeNull();
+  });
+});
+
+describe('applyBotBlock', () => {
+  test('identity keys, primary true, an empty value removes the key', () => {
+    const block: Record<string, unknown> = { title: 'Old', model: 'm', tools: '*' };
+    expect(applyBotBlock(block, { title: ' New ', description: 'd', prompt: 'p', model: null, color: '#112233' })).toBeNull();
+    expect(block).toEqual({ title: 'New', description: 'd', prompt: 'p', color: '#112233', tools: '*', primary: true });
+  });
+
+  test('an agent with a prompt file gets its prompt written to that file', () => {
+    const block: Record<string, unknown> = { prompt_file: 'agents/ledger.md' };
+    expect(applyBotBlock(block, { prompt: 'hello' })).toEqual({ path: 'agents/ledger.md', content: 'hello\n' });
+    expect(block.prompt).toBeUndefined();
+  });
+});
+
+describe('chat key', () => {
+  test('base key and the newest failed attempt', () => {
+    const base = agentChatBaseKey('c1', 2);
+    expect(base).toBe('agent-chat:c1:2');
+    expect(newestFailedAttempt(base, [])).toBe(-1);
+    expect(newestFailedAttempt(base, [base])).toBe(0);
+    expect(newestFailedAttempt(base, [base, `${base}:retry-3`, `${base}:retry-1`, 'agent-chat:c1:20'])).toBe(3);
+  });
+});
+
+describe('visibility', () => {
+  test('workspace only with a workspace principal grant', () => {
+    expect(botVisibilityOf(undefined)).toBe('private');
+    expect(botVisibilityOf([{ principalType: 'user', principalId: 'u1' }])).toBe('private');
+    expect(botVisibilityOf([{ principalType: 'project', principalId: 'p' }])).toBe('workspace');
+  });
+});
+
+describe('last message', () => {
+  const row = (role: string, text: string, at: number, extra: Record<string, unknown> = {}): ChatLogRow => ({
+    sessionId: 's',
+    role,
+    createdAt: new Date(at),
+    record: { blocks: [{ type: 'text', text, ...extra }] },
+  });
+
+  test('markers stripped, one line; the pointer note is never a message', () => {
+    expect(visibleMessageText({ blocks: [{ type: 'text', text: stampBotSender('hi\n there', { id: 'u', name: 'A' }) }] })).toBe('hi there');
+    expect(visibleMessageText({ blocks: [{ type: 'text', text: agentChatPointerNote(['s0']) }] })).toBe('');
+    expect(visibleMessageText({ blocks: [{ type: 'text', text: 'x', synthetic: true }] })).toBe('');
+  });
+
+  test('the newest visible message, cut to the limit; unread after the last read', () => {
+    const long = 'w'.repeat(500);
+    const tail = chatTailOf([row('user', 'question', 1000), row('assistant', long, 2000), row('assistant', '', 3000)]);
+    expect(tail.lastMessage?.from).toBe('bot');
+    expect(tail.lastMessage!.text.length).toBe(BOT_LIMITS.last_message_chars);
+    expect(tail.lastBotAt?.getTime()).toBe(2000);
+    expect(chatUnread(tail, null)).toBe(true);
+    expect(chatUnread(tail, new Date(1500))).toBe(true);
+    expect(chatUnread(tail, new Date(2000))).toBe(false);
+  });
+
+  test('a person-last chat shows the person and is read', () => {
+    const tail = chatTailOf([row('assistant', 'done', 1000), row('user', 'thanks', 2000)]);
+    expect(tail.lastMessage).toEqual({ text: 'thanks', at: new Date(2000).toISOString(), from: 'person' });
+    expect(chatUnread(tail, new Date(1500))).toBe(false);
+  });
+});
+
+describe('runs', () => {
+  test('a title from the first sentence of the brief', () => {
+    expect(runTitleFromBrief('Find the Q3 invoices. Then total them.')).toBe('Find the Q3 invoices.');
+    expect(runTitleFromBrief('Line one\nline two')).toBe('Line one');
+    expect(runTitleFromBrief(null)).toBe('');
+    expect(runTitleFromBrief('x'.repeat(400)).length).toBe(200);
+  });
+
+  test('a run on the wire: bot_id is the slug, no channel', () => {
+    const now = new Date('2026-01-01T00:00:00Z');
+    const run = serializeAgentChatRun(
+      { runId: 'r', chatId: 'c', sessionId: 's', parentSessionId: 'p', trigger: 'child', requestedByUserId: 'u', title: 't', status: 'running', steps: [], createdAt: now, finishedAt: null },
+      'ledger',
+    );
+    expect(run).toEqual({
+      run_id: 'r',
+      bot_id: 'ledger',
+      session_id: 's',
+      parent_session_id: 'p',
+      trigger: 'child',
+      requested_by_user_id: 'u',
+      space_id: null,
+      title: 't',
+      status: 'running',
+      created_at: now.toISOString(),
+      finished_at: null,
+      steps: [],
+    });
+  });
+});

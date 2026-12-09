@@ -9,12 +9,15 @@ import {
   createBot,
   createBotImessagePairing,
   getBot,
+  getNeedsYou,
+  listAllBotRuns,
   listBotChannels,
   listBotImessageHandles,
   listBotInbox,
   listBotMembers,
   listBotRuns,
   listBots,
+  markBotRead,
   openBotChat,
   removeBotChannel,
   removeBotImessageHandle,
@@ -28,6 +31,7 @@ import {
   type BotInboxItem,
   type BotInboxStatus,
   type BotMemberPrincipalType,
+  type BotRun,
   type BotUpdateInput,
 } from '../core/rest/projects-client';
 import { addWorkspaceMemoryNote } from '../core/rest/projects-client/memory';
@@ -110,7 +114,7 @@ export function useBot(projectId: Id, botId: Id, options?: ReadOptions) {
 }
 
 /**
- * The Bot's one chat, shared by everyone who uses it: `POST …/bots/:botId/chat`
+ * The caller's one-to-one chat with a Bot: `POST …/bots/:botId/chat`
  * on mount, which gets or creates it. Pass `data.session_id` to `useSession`. Each new
  * mount asks again, so a session the API replaced (`generation` + 1) is
  * picked up; a window refocus does not, so an open thread never switches
@@ -200,7 +204,49 @@ export function useBotRuns(projectId: Id, botId: Id, options?: ReadOptions & { l
 /** How often a Bot's runs re-read while one of its tasks runs (`useBotRuns`). */
 const BOT_RUNS_LIVE_MS = 5_000;
 
-/** One Bot's inbox items the caller can see; `status` keeps only `open` or `resolved` ones. */
+/** How often the caller's runs re-read when none of them runs (`useAllBotRuns`). */
+const ALL_BOT_RUNS_IDLE_MS = 60_000;
+
+/**
+ * The working sessions of all the caller's Bot chats, newest first
+ * (`GET /workspaces/:id/bot-runs`). Re-reads every 5 s while any of them
+ * runs, every 60 s otherwise.
+ */
+export function useAllBotRuns(projectId: Id, options?: ReadOptions) {
+  return useQuery({
+    queryKey: qk.project.botAllRuns(projectId ?? ''),
+    queryFn: () => listAllBotRuns(projectId as string),
+    enabled: on(options, projectId),
+    ...inventory,
+    refetchInterval: (query: { state: { data?: BotRun[] } }) =>
+      (query.state.data ?? []).some((run) => run.status === 'running') ? BOT_RUNS_LIVE_MS : ALL_BOT_RUNS_IDLE_MS,
+  });
+}
+
+/** How often the needs-you feed re-reads (`useNeedsYou`). */
+const NEEDS_YOU_POLL_MS = 15_000;
+
+/**
+ * What waits on the caller across the workspace (`GET /workspaces/:id/needs-you`):
+ * `{ items, resolved_today, by_bot }`. `bot` keeps one Bot's items (its slug).
+ * Re-reads every 15 s. Each item resolves at its own `href`; this read never
+ * resolves anything.
+ */
+export function useNeedsYou(projectId: Id, options?: ReadOptions & { bot?: string }) {
+  const bot = options?.bot || undefined;
+  return useQuery({
+    queryKey: qk.project.needsYou(projectId ?? '', bot),
+    queryFn: () => getNeedsYou(projectId as string, bot ? { bot } : undefined),
+    enabled: on(options, projectId),
+    ...inventory,
+    refetchInterval: NEEDS_YOU_POLL_MS,
+  });
+}
+
+/**
+ * One Bot's inbox items the caller can see; `status` keeps only `open` or `resolved` ones.
+ * @deprecated Bots v1 retired this route (410 bot_route_retired). Kept permanently. Read `useNeedsYou`.
+ */
 export function useBotInbox(projectId: Id, botId: Id, options?: ReadOptions & { status?: BotInboxStatus }) {
   const status = options?.status;
   return useQuery({
@@ -211,7 +257,10 @@ export function useBotInbox(projectId: Id, botId: Id, options?: ReadOptions & { 
   });
 }
 
-/** The Channels one Bot is a member of. */
+/**
+ * The Channels one Bot is a member of.
+ * @deprecated Bots v1 retired this route (410 bot_route_retired). Kept permanently.
+ */
 export function useBotChannels(projectId: Id, botId: Id, options?: ReadOptions) {
   return useQuery({
     queryKey: qk.project.botChannels(projectId ?? '', botId ?? ''),
@@ -235,6 +284,23 @@ function useBotWritten(projectId: string) {
     queryClient.setQueryData(qk.project.bot(projectId, bot.bot_id), bot);
     refresh(queryClient, qk.project.botLists(projectId), ...(refetchChat ? [qk.project.botChat(projectId, bot.bot_id)] : []));
   };
+}
+
+/**
+ * Mark the caller's chat with a Bot read, by Bot id (its slug). Optimistic:
+ * the Bot's `unread` turns false in its entry and in every list at once, and
+ * a refusal puts the old value back. Nothing reads again on success.
+ */
+export function useMarkBotRead(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation<void, unknown, string, Snapshot>({
+    mutationFn: (botId) => markBotRead(projectId, botId),
+    onMutate: async (botId) => {
+      await queryClient.cancelQueries({ queryKey: qk.project.bot(projectId, botId) });
+      return patchBot(queryClient, projectId, botId, (bot) => ({ ...bot, unread: false }));
+    },
+    onError: (_error, _botId, snapshot) => restore(queryClient, snapshot),
+  });
 }
 
 /** Create a Bot; the caller owns it. Resolves the new Bot. */
@@ -294,7 +360,10 @@ const nextEdit = (projectId: string, botId: string) => {
 };
 const isLatestEdit = (projectId: string, botId: string, seq: number) => editSeq.get(`${projectId}:${botId}`) === seq;
 
-/** Archive a Bot by id. */
+/**
+ * Archive a Bot by id.
+ * @deprecated Bots v1 retired this route (410 bot_route_retired). Kept permanently.
+ */
 export function useArchiveBot(projectId: string) {
   const written = useBotWritten(projectId);
   return useMutation({
@@ -304,7 +373,10 @@ export function useArchiveBot(projectId: string) {
   });
 }
 
-/** Unarchive a Bot by id. */
+/**
+ * Unarchive a Bot by id.
+ * @deprecated Bots v1 retired this route (410 bot_route_retired). Kept permanently.
+ */
 export function useUnarchiveBot(projectId: string) {
   const written = useBotWritten(projectId);
   return useMutation({
@@ -319,6 +391,7 @@ export function useUnarchiveBot(projectId: string) {
  * that raised it. Optimistic: the item leaves the open inbox and the Bot's
  * open count drops at once; a refusal puts both back. Then the inbox, the Bot
  * and the lists read again in the background.
+ * @deprecated Bots v1 retired this route (410 bot_route_retired). Kept permanently.
  */
 export function useResolveBotInboxItem(projectId: string, botId: string) {
   const queryClient = useQueryClient();
@@ -345,6 +418,7 @@ export function useResolveBotInboxItem(projectId: string, botId: string) {
  * an `ApiError` 403 `forbidden`); `scope: 'mine'` writes the caller's private
  * memory with the Bot. Pass the `Bot` (its `memory_layer_keys`); with none,
  * the mutation rejects and sends nothing. Refreshes every memory read.
+ * @deprecated A v1 Bot keeps its memory in its own Drive folder (`Bot.drive_path`, mounted at `/drives/agent`). Kept permanently.
  */
 export function useAddBotMemoryNote(projectId: string, bot: Pick<Bot, 'memory_layer_keys'> | null | undefined) {
   const queryClient = useQueryClient();
@@ -360,7 +434,10 @@ export function useAddBotMemoryNote(projectId: string, bot: Pick<Bot, 'memory_la
   });
 }
 
-/** Add the Bot to a Channel by space id. The caller must be a member of the Channel. */
+/**
+ * Add the Bot to a Channel by space id. The caller must be a member of the Channel.
+ * @deprecated Bots v1 retired this route (410 bot_route_retired). Kept permanently.
+ */
 export function useAddBotChannel(projectId: string, botId: string) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -370,7 +447,10 @@ export function useAddBotChannel(projectId: string, botId: string) {
   });
 }
 
-/** Remove the Bot from a Channel by space id. */
+/**
+ * Remove the Bot from a Channel by space id.
+ * @deprecated Bots v1 retired this route (410 bot_route_retired). Kept permanently.
+ */
 export function useRemoveBotChannel(projectId: string, botId: string) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -380,7 +460,10 @@ export function useRemoveBotChannel(projectId: string, botId: string) {
   });
 }
 
-/** The people and groups one Bot is shared with (`access.use` or `access.share`). */
+/**
+ * The people and groups one Bot is shared with (`access.use` or `access.share`).
+ * @deprecated Bots v1 retired this route (410 bot_route_retired). Kept permanently.
+ */
 export function useBotMembers(projectId: Id, botId: Id, options?: ReadOptions) {
   return useQuery({
     queryKey: qk.project.botMembers(projectId ?? '', botId ?? ''),
@@ -400,6 +483,7 @@ function useBotMembersWritten(projectId: string, botId: string) {
 /**
  * Share the Bot with a person or a group: `{ principalType, principalId }`.
  * Needs `access.share`. The caller shows the refusal (400 `bot_invalid`, 403 `bot_forbidden`).
+ * @deprecated Bots v1 retired this route (410 bot_route_retired). Kept permanently.
  */
 export function useAddBotMember(projectId: string, botId: string) {
   const written = useBotMembersWritten(projectId, botId);
@@ -411,7 +495,10 @@ export function useAddBotMember(projectId: string, botId: string) {
   });
 }
 
-/** Stop sharing the Bot with a person or a group: `{ principalType, principalId }`. A person may remove themselves. */
+/**
+ * Stop sharing the Bot with a person or a group: `{ principalType, principalId }`. A person may remove themselves.
+ * @deprecated Bots v1 retired this route (410 bot_route_retired). Kept permanently.
+ */
 export function useRemoveBotMember(projectId: string, botId: string) {
   const written = useBotMembersWritten(projectId, botId);
   return useMutation({
@@ -431,6 +518,7 @@ const IMESSAGE_POLL_MS = 2_000;
  * provider). `poll: true` re-reads every 2 s, so a phone that texts its
  * pairing code appears without a reload. The error is an `ApiError`: 403
  * `feature_disabled` when `kortix_bot` is off; refusals are not retried.
+ * @deprecated Bots v1 retired this route (410 bot_route_retired). Kept permanently.
  */
 export function useBotImessageHandles(projectId: Id, botId: Id, options?: ReadOptions & { poll?: boolean }) {
   return useQuery({
@@ -447,6 +535,7 @@ export function useBotImessageHandles(projectId: Id, botId: Id, options?: ReadOp
  * Issue a pairing code for the caller and the Bot. Resolves the
  * `BotImessagePairing` (code, expiry, `sms_url`, `qr_url`). Changes no cached
  * read: the handle appears only after the phone texts the code.
+ * @deprecated Bots v1 retired this route (410 bot_route_retired). Kept permanently.
  */
 export function useCreateBotImessagePairing(projectId: string, botId: string) {
   return useMutation({
@@ -459,6 +548,7 @@ export function useCreateBotImessagePairing(projectId: string, botId: string) {
  * Disconnect a phone number or email from the Bot, by handle. Optimistic: the
  * handle leaves the list at once (the pane's poll is cancelled first, so it
  * cannot bring it back), and a refusal puts it back. Then the handles read again.
+ * @deprecated Bots v1 retired this route (410 bot_route_retired). Kept permanently.
  */
 export function useRemoveBotImessageHandle(projectId: string, botId: string) {
   const queryClient = useQueryClient();

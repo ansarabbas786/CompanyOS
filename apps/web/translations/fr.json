@@ -29719,5 +29719,166 @@
     "startAction": "Commencer l’essai gratuit",
     "retryAction": "Réessayer",
     "onboardingFailed": "Impossible d’ouvrir votre premier chat. Lancez-en un depuis la barre latérale."
+  },
+  "bots": {
+    "nav": {
+      "title": "Bots",
+      "you": "Vous : {text}",
+      "unread": "Non lu",
+      "working": "Au travail",
+      "needsYou": "Vous attend",
+      "resolvedToday": "Résolu aujourd’hui",
+      "kinds": {
+        "question": "Questions",
+        "permission": "Autorisations",
+        "approval": "Approbations",
+        "access": "Demandes d’accès",
+        "review": "Revues",
+        "change_request": "Demandes de modification",
+        "goal": "Objectifs"
+      },
+      "sessions": "Sessions",
+      "workingFor": "Au travail · {duration}",
+      "minutes": "{minutes} min",
+      "hours": "{hours} h {minutes} min",
+      "done": "Terminé",
+      "failed": "Échec",
+      "progress": "{done} sur {total}",
+      "showAll": "Tout afficher ({count})",
+      "showLess": "Afficher moins"
+    },
+    "home": {
+      "title": "Tous les bots",
+      "tabs": "Groupes de bots",
+      "personal": "Personnels",
+      "team": "Équipe",
+      "createBot": "Créer un bot",
+      "needsYou": "Vous attend",
+      "sessions": "Sessions",
+      "emptyPersonalTitle": "Aucun bot personnel",
+      "emptyPersonalDescription": "Créez un bot que vous seul pouvez utiliser.",
+      "emptyTeamTitle": "Aucun bot d’équipe",
+      "emptyTeamDescription": "Les bots partagés avec le workspace s’affichent ici."
+    },
+    "create": {
+      "nameTaken": "Un autre bot ou agent porte déjà ce nom. Choisissez-en un autre.",
+      "personal": "Vous seul",
+      "team": "Tout l’espace de travail"
+    },
+    "page": {
+      "needsYou": {
+        "label": "Vous attend",
+        "loadFailed": "« Vous attend » n’a pas pu être chargé",
+        "empty": "Rien ne vous attend",
+        "resolvedToday": "Résolu aujourd’hui",
+        "resolved": "Résolu",
+        "kind": {
+          "question": "Question",
+          "permission": "Autorisation",
+          "approval": "Approbation",
+          "access": "Accès",
+          "review": "Revue",
+          "change_request": "Demande de modification",
+          "goal": "Objectif"
+        }
+      },
+      "files": {
+        "tab": "Fichiers",
+        "label": "Fichiers du bot",
+        "off": "Le dossier de {name} est désactivé. Activez-le dans Drive, dans ses réglages.",
+        "loadFailed": "Les fichiers n’ont pas pu être chargés",
+        "empty": "{name} n’a encore enregistré aucun fichier.",
+        "open": "Ouvrir dans Fichiers",
+        "openAll": "Ouvrir les {count} dans Fichiers"
+      }
+    },
+    "modal": {
+      "saveFailed": "Impossible d’enregistrer le bot",
+      "color": "Couleur",
+      "colorHint": "Sa couleur dans les sélecteurs et les listes.",
+      "colorNone": "Aucune couleur",
+      "colorCustom": "Couleur personnalisée",
+      "colors": {
+        "blue": "Bleu",
+        "green": "Vert",
+        "yellow": "Jaune",
+        "orange": "Orange",
+        "red": "Rouge",
+        "purple": "Violet"
+      },
+      "model": "Modèle",
+      "modelDefault": "Par défaut de l’espace",
+      "modelDefaultHint": "Suit le modèle par défaut de l’espace",
+      "modelPinned": "Fixé pour ce bot",
+      "modelUseDefault": "Utiliser le défaut",
+      "builtinNote": "Kortix gère les instructions et le modèle de {name}.",
+      "nav": {
+        "access": "Accès",
+        "drive": "Drive",
+        "capabilities": "Capacités",
+        "advanced": "Avancé"
+      },
+      "subtitle": {
+        "access": "Qui peut utiliser {name}. Chaque personne a sa propre discussion.",
+        "apps": "Les apps que {name} peut utiliser dans chaque session.",
+        "drive": "Le dossier propre de {name} dans Drive.",
+        "capabilities": "Ce que {name} peut utiliser en plus des apps. Chacune exige aussi son réglage d’espace."
+      },
+      "advanced": {
+        "title": "Tous les réglages de l’agent",
+        "hint": "Compétences, outils, secrets et déclencheurs de {name}.",
+        "open": "Ouvrir"
+      },
+      "access": {
+        "personalTitle": "Vous seul",
+        "personalHint": "{name} est personnel. Personne d’autre ne peut l’utiliser.",
+        "shareWithWorkspace": "Partager avec l’espace",
+        "shareTitle": "Partager {name} avec l’espace de travail ?",
+        "shareDescription": "Tout l’espace peut utiliser {name}, chacun dans sa propre discussion. Il devient un bot d’équipe.",
+        "share": "Partager",
+        "shared": "{name} est maintenant un bot d’équipe",
+        "shareFailed": "Impossible de partager le bot",
+        "teamTitle": "Bot d’équipe",
+        "teamHint": "Toute personne ayant accès à {name} peut l’utiliser, chacune dans sa propre discussion.",
+        "manage": "Gérer l’accès"
+      },
+      "drive": {
+        "folder": "Dossier propre",
+        "folderHint": "Ses fichiers et notes. Ses sessions le voient dans /drives/agent.",
+        "pathHint": "Emplacement du dossier dans Drive",
+        "open": "Ouvrir le dossier",
+        "failed": "Impossible de modifier le réglage du dossier"
+      },
+      "capabilities": {
+        "noneAvailable": "Aucune capacité n’est activée dans cet espace. Activez-les dans les réglages de l’espace.",
+        "failed": "Impossible de modifier les capacités",
+        "followsWorkspace": "Suit les réglages de l’espace tant que vous ne changez pas un interrupteur ici.",
+        "vault": {
+          "title": "Coffre",
+          "hint": "Garde et utilise ses propres mots de passe et clés."
+        },
+        "payments": {
+          "title": "Paiements",
+          "hint": "Paie avec une carte qu’une personne a partagée avec lui."
+        },
+        "browser": {
+          "title": "Navigateur",
+          "hint": "Se connecte et travaille dans un navigateur cloud."
+        },
+        "email": {
+          "title": "E-mail",
+          "hint": "Envoie et reçoit des e-mails."
+        },
+        "phone": {
+          "title": "Téléphone",
+          "hint": "Envoie des SMS et passe des appels."
+        }
+      },
+      "apps": {
+        "readOnly": "Seules les personnes qui peuvent modifier les agents changent les apps d’un bot.",
+        "allNote": "Les apps connectées plus tard sont aussi activées pour {name}.",
+        "listNote": "Les apps connectées plus tard restent désactivées pour {name} jusqu’à ce que vous les activiez."
+      }
+    }
   }
 }

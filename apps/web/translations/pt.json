@@ -29719,5 +29719,166 @@
     "startAction": "Começar teste grátis",
     "retryAction": "Tentar de novo",
     "onboardingFailed": "Não foi possível abrir seu primeiro chat. Comece um pela barra lateral."
+  },
+  "bots": {
+    "nav": {
+      "title": "Bots",
+      "you": "Você: {text}",
+      "unread": "Não lido",
+      "working": "Trabalhando",
+      "needsYou": "Precisa de você",
+      "resolvedToday": "Resolvido hoje",
+      "kinds": {
+        "question": "Perguntas",
+        "permission": "Permissões",
+        "approval": "Aprovações",
+        "access": "Pedidos de acesso",
+        "review": "Revisões",
+        "change_request": "Solicitações de mudança",
+        "goal": "Metas"
+      },
+      "sessions": "Sessões",
+      "workingFor": "Trabalhando · {duration}",
+      "minutes": "{minutes} min",
+      "hours": "{hours} h {minutes} min",
+      "done": "Concluído",
+      "failed": "Falhou",
+      "progress": "{done} de {total}",
+      "showAll": "Mostrar todos ({count})",
+      "showLess": "Mostrar menos"
+    },
+    "home": {
+      "title": "Todos os bots",
+      "tabs": "Grupos de bots",
+      "personal": "Pessoais",
+      "team": "Equipe",
+      "createBot": "Criar bot",
+      "needsYou": "Precisa de você",
+      "sessions": "Sessões",
+      "emptyPersonalTitle": "Ainda não há bots pessoais",
+      "emptyPersonalDescription": "Crie um bot que só você pode usar.",
+      "emptyTeamTitle": "Ainda não há bots da equipe",
+      "emptyTeamDescription": "Os bots compartilhados com o workspace aparecem aqui."
+    },
+    "create": {
+      "nameTaken": "Outro bot ou agente já tem este nome. Escolha outro.",
+      "personal": "Só você",
+      "team": "Todos no workspace"
+    },
+    "page": {
+      "needsYou": {
+        "label": "Precisa de você",
+        "loadFailed": "“Precisa de você” não carregou",
+        "empty": "Nada precisa de você",
+        "resolvedToday": "Resolvido hoje",
+        "resolved": "Resolvido",
+        "kind": {
+          "question": "Pergunta",
+          "permission": "Permissão",
+          "approval": "Aprovação",
+          "access": "Acesso",
+          "review": "Revisão",
+          "change_request": "Pedido de alteração",
+          "goal": "Meta"
+        }
+      },
+      "files": {
+        "tab": "Arquivos",
+        "label": "Arquivos do bot",
+        "off": "A pasta de {name} está desligada. Ligue-a em Drive, nas configurações dele.",
+        "loadFailed": "Os arquivos não carregaram",
+        "empty": "{name} ainda não salvou nenhum arquivo.",
+        "open": "Abrir em Arquivos",
+        "openAll": "Abrir todos os {count} em Arquivos"
+      }
+    },
+    "modal": {
+      "saveFailed": "Não foi possível salvar o bot",
+      "color": "Cor",
+      "colorHint": "A cor dele em seletores e listas.",
+      "colorNone": "Sem cor",
+      "colorCustom": "Cor personalizada",
+      "colors": {
+        "blue": "Azul",
+        "green": "Verde",
+        "yellow": "Amarelo",
+        "orange": "Laranja",
+        "red": "Vermelho",
+        "purple": "Roxo"
+      },
+      "model": "Modelo",
+      "modelDefault": "Padrão do workspace",
+      "modelDefaultHint": "Segue o padrão do workspace",
+      "modelPinned": "Fixado para este bot",
+      "modelUseDefault": "Usar padrão",
+      "builtinNote": "A Kortix gerencia as instruções e o modelo de {name}.",
+      "nav": {
+        "access": "Acesso",
+        "drive": "Drive",
+        "capabilities": "Capacidades",
+        "advanced": "Avançado"
+      },
+      "subtitle": {
+        "access": "Quem pode usar {name}. Cada pessoa tem o próprio chat.",
+        "apps": "Os apps que {name} pode usar em toda sessão.",
+        "drive": "A pasta própria de {name} no Drive.",
+        "capabilities": "O que {name} pode usar além dos apps. Cada uma também precisa da configuração do workspace."
+      },
+      "advanced": {
+        "title": "Todas as configurações do agente",
+        "hint": "Skills, ferramentas, segredos e gatilhos de {name}.",
+        "open": "Abrir"
+      },
+      "access": {
+        "personalTitle": "Só você",
+        "personalHint": "{name} é pessoal. Mais ninguém pode usá-lo.",
+        "shareWithWorkspace": "Compartilhar com o workspace",
+        "shareTitle": "Compartilhar {name} com o workspace?",
+        "shareDescription": "Todos no workspace podem usar {name}, cada um no próprio chat. Ele vira um bot do time.",
+        "share": "Compartilhar",
+        "shared": "{name} agora é um bot do time",
+        "shareFailed": "Não foi possível compartilhar o bot",
+        "teamTitle": "Bot do time",
+        "teamHint": "Quem tem acesso a {name} pode usá-lo, cada um no próprio chat.",
+        "manage": "Gerenciar acesso"
+      },
+      "drive": {
+        "folder": "Pasta própria",
+        "folderHint": "Os arquivos e notas dele. As sessões dele a veem em /drives/agent.",
+        "pathHint": "Onde a pasta fica no Drive",
+        "open": "Abrir pasta",
+        "failed": "Não foi possível alterar a configuração da pasta"
+      },
+      "capabilities": {
+        "noneAvailable": "Nenhuma capacidade está ligada neste workspace. Ligue-as nas configurações do workspace.",
+        "failed": "Não foi possível alterar as capacidades",
+        "followsWorkspace": "Segue as configurações do workspace até você mudar uma chave aqui.",
+        "vault": {
+          "title": "Cofre",
+          "hint": "Guarda e usa as próprias senhas e chaves."
+        },
+        "payments": {
+          "title": "Pagamentos",
+          "hint": "Paga com um cartão que alguém compartilhou com ele."
+        },
+        "browser": {
+          "title": "Navegador",
+          "hint": "Entra e trabalha em um navegador na nuvem."
+        },
+        "email": {
+          "title": "E-mail",
+          "hint": "Envia e recebe e-mails."
+        },
+        "phone": {
+          "title": "Telefone",
+          "hint": "Envia mensagens e faz ligações."
+        }
+      },
+      "apps": {
+        "readOnly": "Só quem pode editar agentes muda os apps de um bot.",
+        "allNote": "Apps conectados depois também ficam ligados para {name}.",
+        "listNote": "Apps conectados depois ficam desligados para {name} até você ligá-los."
+      }
+    }
   }
 }

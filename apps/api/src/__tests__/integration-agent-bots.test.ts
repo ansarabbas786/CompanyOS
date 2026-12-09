@@ -1,0 +1,356 @@
+/**
+ * Integration test (real local DB, real routes, real git): Bots v1, a Bot is
+ * a primary agent (flag `kortix_bot`, projects/lib/agent-bots/).
+ *
+ * People: OWNER (account owner, project manager: holds `project.agent.write`),
+ * A and B (project members with a grant on the `ledger` agent), OUTSIDER (a
+ * project member with no agent grant).
+ *
+ * - The roster: the primary agents only; a non-primary agent is never a Bot.
+ * - A person with no grant on the agent gets `404 bot_not_found`.
+ * - A member creates a Personal Bot (the agent block lands in kortix.yaml, a
+ *   profile row names them owner); a member's Team Bot is `403 bot_forbidden`.
+ * - PATCH upserts the profile switches; another member cannot reach the Bot.
+ * - Chat (the session create faked): two concurrent opens make one session;
+ *   B gets a chat of their own; a changed identity rotates with one pointer note.
+ * - Runs: a child run of the chat lists for the Bot and in `/bot-runs`.
+ * - Flag off: `403 feature_disabled`; a retired route: `410 bot_route_retired`.
+ */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { execFileSync } from 'node:child_process';
+import { accountMembers, accounts, projectMembers, projectSessionRuntimeContexts, projectSessions, projects, sessionLifecycleCommands } from '@kortix/db';
+import { agentChatRuns, agentChats, agentProfiles } from '@kortix/db/schema';
+import { and, eq, sql } from 'drizzle-orm';
+import { app } from '../index';
+import { ensureAgentChat, type AgentChatDeps } from '../projects/lib/agent-bots/chat';
+import { grantBotToPerson } from '../projects/lib/agent-bots/grants';
+import { recordAgentChatChildRun } from '../projects/lib/agent-bots/runs';
+import { AGENT_CHAT_VERSION_CONTEXT_KEY } from '../projects/lib/agent-bots/session-hooks';
+import { createAccountToken } from '../repositories/account-tokens';
+import { db } from '../shared/db';
+import { insertIntoView } from './helpers/compat-views';
+import { createLocalGitUpstream, type LocalGitUpstream } from './helpers/local-git-upstream';
+
+const MANIFEST = `kortix_version: 3
+default_agent: helper
+project:
+  name: agent-bots
+agents:
+  ledger:
+    title: Ledger
+    description: Keeps the books.
+    primary: true
+    prompt: You keep the books.
+    tools: "*"
+  helper:
+    prompt: You help.
+    tools: "*"
+`;
+
+const ACCOUNT = crypto.randomUUID();
+const PROJECT = crypto.randomUUID();
+const FLAG_OFF_PROJECT = crypto.randomUUID();
+const OWNER = crypto.randomUUID();
+const A = crypto.randomUUID();
+const B = crypto.randomUUID();
+const OUTSIDER = crypto.randomUUID();
+const USERS = [OWNER, A, B, OUTSIDER];
+const keys: Record<string, string> = {};
+let upstream: LocalGitUpstream;
+
+async function req(method: string, path: string, userId: string, body?: unknown, project = PROJECT) {
+  const res = await app.request(`/v1/projects/${project}${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${keys[userId]}`, ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  });
+  const text = await res.text();
+  let parsed: any = text;
+  try {
+    parsed = JSON.parse(text);
+  } catch {}
+  return { status: res.status, body: parsed };
+}
+
+const committedManifest = () => execFileSync('git', ['--git-dir', upstream.repoUrl, 'show', 'main:kortix.yaml'], { encoding: 'utf8' });
+
+beforeAll(async () => {
+  upstream = createLocalGitUpstream('agent-bots', { 'kortix.yaml': MANIFEST });
+  await db.insert(accounts).values({ accountId: ACCOUNT, name: 'agent-bots-test' });
+  await db.insert(projects).values([
+    { splitPending: true, projectId: PROJECT, accountId: ACCOUNT, name: 'agent-bots', repoUrl: upstream.repoUrl, metadata: { experimental: { kortix_bot: true } } },
+    { splitPending: true, projectId: FLAG_OFF_PROJECT, accountId: ACCOUNT, name: 'agent-bots-off', repoUrl: upstream.repoUrl, metadata: {} },
+  ]);
+  for (const id of USERS) {
+    await db.execute(sql`
+      insert into auth.users (id, email, instance_id, aud, role, raw_user_meta_data)
+      values (${id}::uuid, ${`${id.slice(0, 8)}@example.test`}, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', '{}'::jsonb)`);
+  }
+  await insertIntoView(db, accountMembers, [
+    { userId: OWNER, accountId: ACCOUNT, accountRole: 'owner' as const, isSuperAdmin: false },
+    ...[A, B, OUTSIDER].map((userId) => ({ userId, accountId: ACCOUNT, accountRole: 'member' as const, isSuperAdmin: false })),
+  ]);
+  await insertIntoView(db, projectMembers, [
+    { accountId: ACCOUNT, projectId: PROJECT, userId: OWNER, projectRole: 'manager' as const },
+    ...[A, B, OUTSIDER].map((userId) => ({ accountId: ACCOUNT, projectId: PROJECT, userId, projectRole: 'member' as const })),
+    { accountId: ACCOUNT, projectId: FLAG_OFF_PROJECT, userId: A, projectRole: 'member' as const },
+  ]);
+  for (const userId of [A, B]) await grantBotToPerson({ accountId: ACCOUNT, projectId: PROJECT, slug: 'ledger', userId, grantedBy: OWNER });
+  for (const id of USERS) {
+    keys[id] = (await createAccountToken({ accountId: ACCOUNT, userId: id, name: 'agent-bots-test', agentGrant: null as any })).secretKey;
+  }
+});
+
+afterAll(async () => {
+  await db.execute(sql`delete from kortix.account_tokens where account_id = ${ACCOUNT}`);
+  await db.delete(projects).where(eq(projects.accountId, ACCOUNT));
+  await db.delete(accounts).where(eq(accounts.accountId, ACCOUNT));
+  for (const id of USERS) await db.execute(sql`delete from auth.users where id = ${id}::uuid`);
+  upstream.remove();
+});
+
+describe('the roster and access', () => {
+  test('a member with a grant sees the primary agent only, with use and no configure', async () => {
+    const res = await req('GET', '/bots', A);
+    expect(res.status).toBe(200);
+    const ids = res.body.bots.map((bot: { bot_id: string }) => bot.bot_id);
+    expect(ids).toEqual(['ledger']);
+    expect(res.body.bots[0]).toMatchObject({
+      bot_id: 'ledger',
+      agent_name: 'ledger',
+      name: 'Ledger',
+      description: 'Keeps the books.',
+      instructions: 'You keep the books.',
+      owner_user_id: '',
+      visibility: 'private',
+      status: 'idle',
+      access: { use: true, configure: false, share: false },
+      memory_paths: { bot: '/Agents/ledger/Memory' },
+      blocked_connectors: [],
+      drive_enabled: true,
+      drive_path: '/Agents/ledger',
+      capabilities_limited: false,
+    });
+  });
+
+  test('a non-primary agent is no Bot, also when it is the default agent', async () => {
+    expect((await req('GET', '/bots/helper', OWNER)).body).toMatchObject({ code: 'bot_not_found' });
+  });
+
+  test('a person without a grant on the agent gets bot_not_found', async () => {
+    const res = await req('GET', '/bots/ledger', OUTSIDER);
+    expect(res.status).toBe(404);
+    expect(res.body).toMatchObject({ code: 'bot_not_found' });
+    expect((await req('GET', '/bots', OUTSIDER)).body.bots).toEqual([]);
+    expect((await req('POST', '/bots/ledger/chat', OUTSIDER)).status).toBe(404);
+  });
+
+  test('an agent writer configures every Bot', async () => {
+    expect((await req('GET', '/bots/ledger', OWNER)).body.access).toEqual({ use: true, configure: true, share: true });
+  });
+});
+
+describe('create', () => {
+  test('a member creates a Personal Bot: a primary agent block, a grant to them, a profile naming them owner', async () => {
+    const res = await req('POST', '/bots', A, { name: 'Notes Keeper', description: 'Takes notes.', instructions: 'You take notes.' });
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({
+      bot_id: 'notes-keeper',
+      name: 'Notes Keeper',
+      owner_user_id: A,
+      personal: true,
+      visibility: 'private',
+      access: { use: true, configure: true, share: true },
+      drive_enabled: true,
+    });
+    const manifest = committedManifest();
+    expect(manifest).toContain('notes-keeper:');
+    expect(manifest).toMatch(/notes-keeper:[\s\S]*primary: true/);
+    const [profile] = await db.select().from(agentProfiles).where(and(eq(agentProfiles.projectId, PROJECT), eq(agentProfiles.agentName, 'notes-keeper')));
+    expect(profile).toMatchObject({ ownerUserId: A, driveEnabled: true, capabilities: [] });
+  });
+
+  test('the same name again gets the next free slug', async () => {
+    const res = await req('POST', '/bots', A, { name: 'Notes Keeper' });
+    expect(res.status).toBe(201);
+    expect(res.body.bot_id).toBe('notes-keeper-2');
+  });
+
+  test('a member creating a Team Bot is refused; an agent writer may', async () => {
+    const refused = await req('POST', '/bots', A, { name: 'Team Desk', visibility: 'workspace' });
+    expect(refused.status).toBe(403);
+    expect(refused.body).toMatchObject({ code: 'bot_forbidden' });
+    const ok = await req('POST', '/bots', OWNER, { name: 'Team Desk', visibility: 'workspace' });
+    expect(ok.status).toBe(201);
+    expect(ok.body).toMatchObject({ bot_id: 'team-desk', visibility: 'workspace', owner_user_id: '', personal: false });
+    // The whole workspace holds it: a member with no person grant sees it.
+    expect((await req('GET', '/bots/team-desk', OUTSIDER)).body.access).toMatchObject({ use: true, configure: false });
+  });
+
+  test('another member does not see a Personal Bot', async () => {
+    expect((await req('GET', '/bots/notes-keeper', B)).status).toBe(404);
+  });
+});
+
+describe('update', () => {
+  test('the owner upserts the profile switches', async () => {
+    const res = await req('PATCH', '/bots/notes-keeper', A, { drive_enabled: false, capabilities: [] });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ drive_enabled: false, capabilities: [], capabilities_limited: true });
+    const [profile] = await db.select().from(agentProfiles).where(and(eq(agentProfiles.projectId, PROJECT), eq(agentProfiles.agentName, 'notes-keeper')));
+    expect(profile).toMatchObject({ driveEnabled: false, ownerUserId: A });
+  });
+
+  test('a profile row is created for an agent that had none', async () => {
+    const res = await req('PATCH', '/bots/ledger', OWNER, { drive_enabled: false });
+    expect(res.status).toBe(200);
+    const [profile] = await db.select().from(agentProfiles).where(and(eq(agentProfiles.projectId, PROJECT), eq(agentProfiles.agentName, 'ledger')));
+    expect(profile).toMatchObject({ driveEnabled: false, ownerUserId: null, capabilities: null });
+  });
+
+  test('a member who may use but not configure is refused', async () => {
+    const res = await req('PATCH', '/bots/ledger', A, { description: 'x' });
+    expect(res.status).toBe(403);
+    expect(res.body).toMatchObject({ code: 'bot_forbidden' });
+  });
+
+  test('the owner renames the Bot: the title lands in kortix.yaml', async () => {
+    const res = await req('PATCH', '/bots/notes-keeper', A, { name: 'Scribe' });
+    expect(res.status).toBe(200);
+    expect(committedManifest()).toContain('title: Scribe');
+  });
+});
+
+/** The chat create, faked: the real one needs a model and a sandbox. One session per idempotency key, as the lifecycle queue dedupes. */
+const createdByKey = new Map<string, string>();
+const createCalls: string[] = [];
+const CHAT_VERSION = 'v-test';
+const fakeCreate = (async (command: { idempotencyKey?: string | null; userId: string }) => {
+  const key = command.idempotencyKey!;
+  createCalls.push(key);
+  let sessionId = createdByKey.get(key);
+  if (!sessionId) {
+    sessionId = crypto.randomUUID();
+    createdByKey.set(key, sessionId);
+    await db.insert(projectSessions).values({
+      sessionId,
+      accountId: ACCOUNT,
+      projectId: PROJECT,
+      branchName: sessionId,
+      agentName: 'ledger',
+      status: 'running',
+      createdBy: command.userId,
+      visibility: 'private',
+      spaceId: null,
+      metadata: {},
+    });
+    const context = { [AGENT_CHAT_VERSION_CONTEXT_KEY]: CHAT_VERSION };
+    await db.insert(projectSessionRuntimeContexts).values({ sessionId, context, byteSize: JSON.stringify(context).length });
+  }
+  return { row: { sessionId } };
+}) as unknown as NonNullable<AgentChatDeps['createSession']>;
+const chatDeps: AgentChatDeps = { createSession: fakeCreate, stopSession: (async () => ({ status: 200 })) as never, holdsLiveTurn: async () => false };
+const bot = { slug: 'ledger', name: 'Ledger', version: CHAT_VERSION };
+const projectRow = async () => (await db.select().from(projects).where(eq(projects.projectId, PROJECT)))[0]!;
+
+describe('chat', () => {
+  test('two concurrent opens make one session; B gets a chat of their own', async () => {
+    const project = await projectRow();
+    const [first, second] = await Promise.all([ensureAgentChat(project, A, bot, chatDeps), ensureAgentChat(project, A, bot, chatDeps)]);
+    expect(first.session_id).toBeTruthy();
+    expect(second.session_id).toBe(first.session_id);
+    expect(first).toMatchObject({ bot_id: 'ledger', generation: 1, member_count: 1, previous_session_ids: [] });
+    const chats = await db.select().from(agentChats).where(and(eq(agentChats.projectId, PROJECT), eq(agentChats.agentName, 'ledger'), eq(agentChats.userId, A)));
+    expect(chats).toHaveLength(1);
+    expect(chats[0]).toMatchObject({ currentSessionId: first.session_id, generation: 1 });
+    const runs = await db.select().from(agentChatRuns).where(eq(agentChatRuns.chatId, chats[0]!.chatId));
+    expect(runs.map((run) => [run.sessionId, run.trigger])).toEqual([[first.session_id, 'chat']]);
+
+    // A later open keeps the session: same identity, no create.
+    const calls = createCalls.length;
+    expect((await ensureAgentChat(project, A, bot, chatDeps)).session_id).toBe(first.session_id);
+    expect(createCalls.length).toBe(calls);
+
+    const other = await ensureAgentChat(project, B, bot, chatDeps);
+    expect(other.session_id).not.toBe(first.session_id);
+    expect(other.generation).toBe(1);
+  });
+
+  test('a changed identity replaces the session: generation 2, the old one listed, one hidden pointer note queued', async () => {
+    const project = await projectRow();
+    const before = await ensureAgentChat(project, A, bot, chatDeps);
+    const after = await ensureAgentChat(project, A, { ...bot, version: 'v-other' }, chatDeps);
+    expect(after.generation).toBe(2);
+    expect(after.session_id).not.toBe(before.session_id);
+    expect(after.previous_session_ids).toEqual([before.session_id]);
+    const notes = await db
+      .select({ key: sessionLifecycleCommands.idempotencyKey, payload: sessionLifecycleCommands.payload })
+      .from(sessionLifecycleCommands)
+      .where(eq(sessionLifecycleCommands.idempotencyKey, `agent-chat-pointer:${after.session_id}`));
+    expect(notes).toHaveLength(1);
+    expect(JSON.stringify(notes[0]!.payload)).toContain(before.session_id);
+    const [oldRun] = await db.select().from(agentChatRuns).where(eq(agentChatRuns.sessionId, before.session_id));
+    expect(oldRun?.status).toBe('done');
+  });
+
+  test('the HTTP route passes a failed create through with its own status and body', async () => {
+    const res = await req('POST', '/bots/ledger/chat', B);
+    // B already has a chat on version v-test; the route computes the real identity, so it rotates and the real create runs (no model here).
+    expect(res.status).toBeGreaterThanOrEqual(400);
+    expect(res.body).toHaveProperty('error');
+  });
+
+  test('the chat sessions stay out of the root session list', async () => {
+    const [chat] = await db.select().from(agentChats).where(and(eq(agentChats.projectId, PROJECT), eq(agentChats.agentName, 'ledger'), eq(agentChats.userId, A)));
+    const list = await req('GET', '/sessions?parent=root', A);
+    expect(list.status).toBe(200);
+    expect(JSON.stringify(list.body)).not.toContain(chat!.currentSessionId!);
+  });
+
+  test('read marks the chat read', async () => {
+    const res = await req('POST', '/bots/ledger/read', A);
+    expect(res.status).toBe(204);
+    const [chat] = await db.select().from(agentChats).where(and(eq(agentChats.projectId, PROJECT), eq(agentChats.agentName, 'ledger'), eq(agentChats.userId, A)));
+    expect(chat?.lastReadAt).toBeInstanceOf(Date);
+  });
+
+  test("runs: a child run lists for the Bot and for all the caller's chats", async () => {
+    const [chat] = await db.select().from(agentChats).where(and(eq(agentChats.projectId, PROJECT), eq(agentChats.agentName, 'ledger'), eq(agentChats.userId, A)));
+    const child = crypto.randomUUID();
+    await db.insert(projectSessions).values({
+      sessionId: child, accountId: ACCOUNT, projectId: PROJECT, branchName: child, agentName: 'ledger', status: 'running',
+      createdBy: A, visibility: 'private', spaceId: null, metadata: {}, parentSessionId: chat!.currentSessionId,
+    });
+    await recordAgentChatChildRun({ projectMetadata: { experimental: { kortix_bot: true } }, sessionId: child, parentSessionId: chat!.currentSessionId!, brief: 'Total the invoices. Then report.' });
+    const runs = (await req('GET', '/bots/ledger/runs', A)).body.runs;
+    expect(runs).toHaveLength(1);
+    expect(runs[0]).toMatchObject({ bot_id: 'ledger', session_id: child, trigger: 'child', status: 'running', title: 'Total the invoices.' });
+    expect((await req('GET', '/bot-runs', A)).body.runs.map((run: { session_id: string }) => run.session_id)).toEqual([child]);
+    expect((await req('GET', '/bot-runs', B)).body.runs).toEqual([]);
+    expect((await req('GET', '/bots/ledger', A)).body).toMatchObject({ working_count: 1, sessions_count: 1, status: 'working' });
+  });
+});
+
+describe('flag off and retired routes', () => {
+  test('flag off: 403 feature_disabled, no row written', async () => {
+    const res = await req('GET', '/bots', A, undefined, FLAG_OFF_PROJECT);
+    expect(res.status).toBe(403);
+    expect(res.body).toMatchObject({ code: 'feature_disabled' });
+    expect((await req('POST', '/bots/ledger/archive', A, undefined, FLAG_OFF_PROJECT)).status).toBe(403);
+    const rows = await db.select().from(agentChats).where(eq(agentChats.projectId, FLAG_OFF_PROJECT));
+    expect(rows).toEqual([]);
+  });
+
+  test('a retired v0 route answers 410 bot_route_retired', async () => {
+    for (const [method, path] of [
+      ['POST', '/bots/ledger/archive'],
+      ['GET', '/bots/ledger/inbox'],
+      ['GET', '/bots/ledger/members'],
+      ['GET', '/bots/ledger/channels'],
+    ] as const) {
+      const res = await req(method, path, A);
+      expect(res.status).toBe(410);
+      expect(res.body).toMatchObject({ code: 'bot_route_retired' });
+    }
+  });
+});

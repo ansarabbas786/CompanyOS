@@ -29719,5 +29719,166 @@
     "startAction": "开始免费试用",
     "retryAction": "重试",
     "onboardingFailed": "无法打开你的第一次对话。请从侧边栏开始一个。"
+  },
+  "bots": {
+    "nav": {
+      "title": "机器人",
+      "you": "你：{text}",
+      "unread": "未读",
+      "working": "工作中",
+      "needsYou": "需要你",
+      "resolvedToday": "今天已解决",
+      "kinds": {
+        "question": "问题",
+        "permission": "权限",
+        "approval": "审批",
+        "access": "访问请求",
+        "review": "审阅",
+        "change_request": "变更请求",
+        "goal": "目标"
+      },
+      "sessions": "会话",
+      "workingFor": "工作中 · {duration}",
+      "minutes": "{minutes} 分钟",
+      "hours": "{hours} 小时 {minutes} 分钟",
+      "done": "已完成",
+      "failed": "失败",
+      "progress": "{done}/{total}",
+      "showAll": "显示全部（{count}）",
+      "showLess": "收起"
+    },
+    "home": {
+      "title": "所有机器人",
+      "tabs": "机器人分组",
+      "personal": "个人",
+      "team": "团队",
+      "createBot": "创建机器人",
+      "needsYou": "需要你",
+      "sessions": "会话",
+      "emptyPersonalTitle": "还没有个人机器人",
+      "emptyPersonalDescription": "创建一个只有你能使用的机器人。",
+      "emptyTeamTitle": "还没有团队机器人",
+      "emptyTeamDescription": "与工作区共享的机器人会显示在这里。"
+    },
+    "create": {
+      "nameTaken": "已有其他机器人或代理使用此名称。请换一个。",
+      "personal": "仅你自己",
+      "team": "工作区中的所有人"
+    },
+    "page": {
+      "needsYou": {
+        "label": "需要你处理",
+        "loadFailed": "“需要你处理”未加载",
+        "empty": "没有需要你处理的事项",
+        "resolvedToday": "今天已解决",
+        "resolved": "已解决",
+        "kind": {
+          "question": "问题",
+          "permission": "权限",
+          "approval": "批准",
+          "access": "访问",
+          "review": "审阅",
+          "change_request": "变更请求",
+          "goal": "目标"
+        }
+      },
+      "files": {
+        "tab": "文件",
+        "label": "机器人文件",
+        "off": "{name} 的文件夹已关闭。请在其设置的 Drive 中开启。",
+        "loadFailed": "文件未加载",
+        "empty": "{name} 还没有保存任何文件。",
+        "open": "在文件中打开",
+        "openAll": "在文件中打开全部 {count} 个"
+      }
+    },
+    "modal": {
+      "saveFailed": "无法保存机器人",
+      "color": "颜色",
+      "colorHint": "它在选择器和列表中的颜色。",
+      "colorNone": "无颜色",
+      "colorCustom": "自定义颜色",
+      "colors": {
+        "blue": "蓝色",
+        "green": "绿色",
+        "yellow": "黄色",
+        "orange": "橙色",
+        "red": "红色",
+        "purple": "紫色"
+      },
+      "model": "模型",
+      "modelDefault": "工作区默认",
+      "modelDefaultHint": "跟随工作区默认",
+      "modelPinned": "已为此机器人固定",
+      "modelUseDefault": "使用默认",
+      "builtinNote": "{name} 的指令和模型由 Kortix 管理。",
+      "nav": {
+        "access": "访问",
+        "drive": "Drive",
+        "capabilities": "能力",
+        "advanced": "高级"
+      },
+      "subtitle": {
+        "access": "谁可以使用 {name}。每个人都有自己的聊天。",
+        "apps": "{name} 在每个会话中可使用的应用。",
+        "drive": "{name} 在 Drive 中的专属文件夹。",
+        "capabilities": "{name} 在应用之外可使用的能力。每项还需要开启对应的工作区设置。"
+      },
+      "advanced": {
+        "title": "完整代理设置",
+        "hint": "{name} 的技能、工具、密钥和触发器。",
+        "open": "打开"
+      },
+      "access": {
+        "personalTitle": "仅你自己",
+        "personalHint": "{name} 是个人机器人。其他人无法使用。",
+        "shareWithWorkspace": "与工作区共享",
+        "shareTitle": "要与工作区共享 {name} 吗？",
+        "shareDescription": "工作区中的所有人都可以使用 {name}，各自在自己的聊天中。它会成为团队机器人。",
+        "share": "共享",
+        "shared": "{name} 现在是团队机器人",
+        "shareFailed": "无法共享机器人",
+        "teamTitle": "团队机器人",
+        "teamHint": "被授予 {name} 的人都可以使用它，各自在自己的聊天中。",
+        "manage": "管理访问"
+      },
+      "drive": {
+        "folder": "专属文件夹",
+        "folderHint": "它的文件和笔记。它的会话在 /drives/agent 中看到它。",
+        "pathHint": "文件夹在 Drive 中的位置",
+        "open": "打开文件夹",
+        "failed": "无法更改文件夹设置"
+      },
+      "capabilities": {
+        "noneAvailable": "此工作区没有开启任何能力。请在工作区设置中开启。",
+        "failed": "无法更改能力",
+        "followsWorkspace": "在你更改此处的开关之前，跟随工作区设置。",
+        "vault": {
+          "title": "保险库",
+          "hint": "保存并使用自己的密码和密钥。"
+        },
+        "payments": {
+          "title": "支付",
+          "hint": "用别人共享给它的卡付款。"
+        },
+        "browser": {
+          "title": "浏览器",
+          "hint": "在云浏览器中登录并工作。"
+        },
+        "email": {
+          "title": "邮件",
+          "hint": "收发邮件。"
+        },
+        "phone": {
+          "title": "电话",
+          "hint": "发送短信并拨打电话。"
+        }
+      },
+      "apps": {
+        "readOnly": "只有可以编辑代理的人才能更改机器人的应用。",
+        "allNote": "之后连接的应用也会为 {name} 开启。",
+        "listNote": "之后连接的应用对 {name} 保持关闭，直到你开启。"
+      }
+    }
   }
 }

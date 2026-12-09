@@ -1,0 +1,48 @@
+/**
+ * Bots v1 (flag `kortix_bot`): a Bot is a primary agent of kortix.yaml. The
+ * names every agent-bots module shares: who calls (`BotActor`) and the errors
+ * the routes answer. Pure: no I/O.
+ */
+
+/** Who calls a Bot route. Built by `routes/bots.ts` from the credential. */
+export interface BotActor {
+  userId: string;
+  /** The caller holds `project.agent.write` in this workspace: configures and shares every Bot, creates Team Bots. */
+  mayWriteAgents: boolean;
+  /** The session of a session-bound credential that acts as that session (a box token); null for a person. */
+  sessionId: string | null;
+  /** Any session-bound credential. Such a caller never configures, shares or creates a Bot. */
+  sessionBound: boolean;
+}
+
+export type AgentBotErrorCode = 'bot_not_found' | 'bot_forbidden' | 'bot_invalid' | 'bot_exists' | 'bot_route_retired';
+
+/** A refusal the routes answer as `{ error, code }` with `status`. */
+export class AgentBotError extends Error {
+  constructor(
+    readonly status: 400 | 403 | 404 | 409 | 410,
+    readonly code: AgentBotErrorCode,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/**
+ * An error of a path the Bot service calls (session create, the config
+ * write), answered with its own status and body: the client sees the code that
+ * path answers everywhere else (`config_volume_no_manifest`, a held write, a
+ * create failure).
+ */
+export class AgentBotPassthroughError extends Error {
+  constructor(
+    readonly status: number,
+    readonly body: Record<string, unknown>,
+  ) {
+    super(String(body.error ?? 'The request failed.'));
+  }
+}
+
+export const botNotFound = () => new AgentBotError(404, 'bot_not_found', 'Bot not found.');
+export const botForbidden = (message: string) => new AgentBotError(403, 'bot_forbidden', message);
+export const botInvalid = (message: string) => new AgentBotError(400, 'bot_invalid', message);

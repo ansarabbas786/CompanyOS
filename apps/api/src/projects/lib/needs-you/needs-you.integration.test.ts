@@ -1,0 +1,207 @@
+/**
+ * Integration test (real PostgreSQL): Needs you attribution and the goal store.
+ *
+ * Attribution reads every session of a response in one recursive query: the
+ * asking session and its `parent_session_id` ancestors, each with the v1 Bot
+ * chat it belongs to (`agent_chat_runs` or `agent_chats.current_session_id`).
+ * The goal store lists a goal that waits on the caller only to its creator,
+ * and lists the creator's answer under resolved today.
+ */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { projectGoalEvents, projectGoals, projectSessions, reviewItems, schema } from '@kortix/db';
+import { eq } from 'drizzle-orm';
+import { db } from '../../../shared/db';
+import { removeSeeded, seedProject, seedSession, type SeededProject } from '../../../__tests__/helpers/integration-fixtures';
+import { ATTRIBUTION_MAX_DEPTH, attributeChains, loadSessionChains, rosterOf } from './attribution';
+import type { NeedsYouCaller } from './stores';
+import { readOpenGoals, readOpenReview, readResolvedAsks, readResolvedGoals, readResolvedReview } from './stores';
+import type { ProjectReadView } from '../project-read-view';
+
+const { agentChatRuns, agentChats } = schema;
+
+const PERSON = crypto.randomUUID();
+const OTHER = crypto.randomUUID();
+
+let project: SeededProject;
+let other: SeededProject;
+
+const roster = rosterOf(
+  { specs: [{ name: 'support', primary: true }, { name: 'viewer' }] as never, defaultAgent: 'support', builtinAgents: { my_kortix: true } as never },
+  null,
+);
+
+async function session(agentName: string, parent: string | null = null, target: SeededProject = project): Promise<string> {
+  const id = await seedSession(target, PERSON);
+  await db.update(projectSessions).set({ agentName, parentSessionId: parent }).where(eq(projectSessions.sessionId, id));
+  return id;
+}
+
+/** The full read view (a manager): no row filter. */
+const FULL_VIEW = {
+  full: true,
+  where: () => undefined,
+  allows: async () => true,
+  refsWhere: () => undefined,
+  refsVisible: async () => true,
+} as unknown as ProjectReadView;
+
+function caller(goalUserId: string | null): NeedsYouCaller {
+  return {
+    projectId: project.project_id,
+    userId: goalUserId ?? PERSON,
+    loaded: null as never,
+    visibility: { callerSessionId: null, boundCredentialSessionId: null },
+    boundSessionId: null,
+    approvalCaller: () => Promise.reject(new Error('not read by the goal store')),
+    reviewView: null,
+    reviewAct: false,
+    goalUserId,
+  };
+}
+
+beforeAll(async () => {
+  project = await seedProject('needs-you');
+  other = await seedProject('needs-you-other');
+});
+
+afterAll(async () => {
+  await removeSeeded([project, other]);
+});
+
+describe('attribution: one recursive read for the batch', () => {
+  test('a helper worker keeps its agent and rolls up to the primary ancestor', async () => {
+    const root = await session('support');
+    const mid = await session('viewer', root);
+    const worker = await session('viewer', mid);
+    const nodes = await loadSessionChains(project.project_id, [worker]);
+    expect(nodes.map((n) => [n.sessionId, n.depth])).toEqual(expect.arrayContaining([[worker, 0], [mid, 1], [root, 2]]));
+    expect(attributeChains(nodes, roster).get(worker)).toEqual({ agentName: 'viewer', botId: 'support' });
+  });
+
+  test('a v1 chat run and a chat session belong to the chat agent', async () => {
+    const chatSession = await session('viewer');
+    const child = await session('viewer', chatSession);
+    const runOnly = await session('viewer');
+    const [chat] = await db
+      .insert(agentChats)
+      .values({ projectId: project.project_id, agentName: 'research', userId: PERSON, currentSessionId: chatSession })
+      .returning({ chatId: agentChats.chatId });
+    await db.insert(agentChatRuns).values({ chatId: chat!.chatId, sessionId: runOnly, trigger: 'child' });
+    const out = attributeChains(await loadSessionChains(project.project_id, [child, runOnly, chatSession]), roster);
+    expect(out.get(chatSession)).toEqual({ agentName: 'viewer', botId: 'research' });
+    expect(out.get(child)).toEqual({ agentName: 'viewer', botId: 'research' });
+    expect(out.get(runOnly)).toEqual({ agentName: 'viewer', botId: 'research' });
+  });
+
+  test('the default sentinel and the legacy My Kortix slug resolve', async () => {
+    const d = await session('default');
+    const m = await session('meta');
+    const out = attributeChains(await loadSessionChains(project.project_id, [d, m]), roster);
+    expect(out.get(d)).toEqual({ agentName: 'support', botId: 'support' });
+    expect(out.get(m)).toEqual({ agentName: 'mykortix', botId: 'mykortix' });
+  });
+
+  test('a parent cycle stops at the depth bound', async () => {
+    const a = await session('viewer');
+    const b = await session('viewer', a);
+    await db.update(projectSessions).set({ parentSessionId: b }).where(eq(projectSessions.sessionId, a));
+    const nodes = await loadSessionChains(project.project_id, [a]);
+    expect(Math.max(...nodes.map((n) => n.depth))).toBe(ATTRIBUTION_MAX_DEPTH);
+    expect(attributeChains(nodes, roster).get(a)).toEqual({ agentName: 'viewer', botId: null });
+  });
+
+  test("another project's session is not read", async () => {
+    const foreign = await session('support', null, other);
+    expect(await loadSessionChains(project.project_id, [foreign])).toEqual([]);
+  });
+});
+
+describe('goal store', () => {
+  let ownerSessionId: string;
+  let waitingGoal: string;
+  let answeredGoal: string;
+
+  beforeAll(async () => {
+    ownerSessionId = await session('support');
+    const base = (title: string, slug: string) => ({
+      goalId: crypto.randomUUID(),
+      accountId: project.account_id,
+      projectId: project.project_id,
+      title,
+      createdByUserId: PERSON,
+      driveId: crypto.randomUUID(),
+      folder: `/Users/p/Goals/${slug}`,
+      boxFolder: `/drives/me/Goals/${slug}`,
+      slug,
+      ownerSessionId,
+    });
+    const waiting = { ...base('Ship the weekly report', 'weekly'), state: 'waiting_on_user' as const, waitingOn: 'Which week?' };
+    const paused = { ...base('Paused goal', 'paused'), state: 'waiting_on_user' as const, pausedAt: new Date() };
+    const answered = { ...base('Clean the backlog', 'backlog'), state: 'active' as const };
+    await db.insert(projectGoals).values([waiting, paused, answered]);
+    waitingGoal = waiting.goalId;
+    answeredGoal = answered.goalId;
+    const at = new Date();
+    await db.insert(projectGoalEvents).values([
+      { goalId: waiting.goalId, projectId: project.project_id, kind: 'waiting', actorKind: 'session', fromState: 'active', toState: 'waiting_on_user', at: new Date(at.getTime() - 60_000) },
+      { goalId: answered.goalId, projectId: project.project_id, kind: 'waiting', actorKind: 'session', fromState: 'active', toState: 'waiting_on_user', at: new Date(at.getTime() - 120_000) },
+      { goalId: answered.goalId, projectId: project.project_id, kind: 'answered', actorKind: 'user', actorId: PERSON, fromState: 'waiting_on_user', toState: 'active', message: 'Last week', at },
+    ]);
+  });
+
+  test('a waiting goal is listed to its creator only, a paused one to nobody', async () => {
+    const mine = await readOpenGoals(caller(PERSON));
+    expect(mine.map((i) => i.id)).toEqual([`goal:${waitingGoal}`]);
+    expect(mine[0]).toMatchObject({ kind: 'goal', title: 'Ship the weekly report', detail: 'Which week?', session_id: ownerSessionId, href: `/goals/${waitingGoal}`, resolved_at: null });
+    expect(await readOpenGoals(caller(OTHER))).toEqual([]);
+    expect(await readOpenGoals(caller(null))).toEqual([]);
+  });
+
+  test("the creator's answer is resolved today; before the start of the day it is not", async () => {
+    const today = await readResolvedGoals(caller(PERSON), new Date(Date.now() - 3_600_000));
+    expect(today.map((i) => i.id)).toEqual([`goal:${answeredGoal}`]);
+    expect(today[0]?.resolved_at).not.toBeNull();
+    expect(today[0]?.detail).toBe('Last week');
+    expect(await readResolvedGoals(caller(PERSON), new Date(Date.now() + 3_600_000))).toEqual([]);
+    expect(await readResolvedGoals(caller(OTHER), new Date(0))).toEqual([]);
+  });
+});
+
+describe('review store', () => {
+  let open: string;
+  let done: string;
+
+  beforeAll(async () => {
+    const origin = await session('support');
+    const rows = await db
+      .insert(reviewItems)
+      .values([
+        { accountId: project.account_id, projectId: project.project_id, originSessionId: origin, kind: 'output', status: 'needs_you', title: 'Read the draft', summary: 'Two pages', createdBy: PERSON },
+        { accountId: project.account_id, projectId: project.project_id, originSessionId: origin, kind: 'decision', status: 'approved', title: 'Pick a vendor', actedAt: new Date(), actedBy: PERSON, createdBy: PERSON },
+      ])
+      .returning({ id: reviewItems.reviewItemId });
+    open = rows[0]!.id;
+    done = rows[1]!.id;
+  });
+
+  test('the needs_you segment lists open native items to a caller who may act', async () => {
+    const reviewer = { ...caller(null), reviewView: FULL_VIEW, reviewAct: true };
+    const items = await readOpenReview(reviewer);
+    expect(items.map((i) => i.id)).toEqual([`review:${open}`]);
+    expect(items[0]).toMatchObject({ kind: 'review', title: 'Read the draft', detail: 'Two pages', href: `/review?id=${open}` });
+    expect(await readOpenReview({ ...reviewer, reviewAct: false })).toEqual([]);
+    expect(await readOpenReview({ ...reviewer, reviewView: null })).toEqual([]);
+  });
+
+  test('an item acted on today is resolved today; change requests and calls read without error', async () => {
+    const reviewer = { ...caller(null), reviewView: FULL_VIEW, reviewAct: true };
+    const items = await readResolvedReview(reviewer, new Date(Date.now() - 3_600_000));
+    expect(items.map((i) => i.id)).toEqual([`review:${done}`]);
+    expect(items[0]?.resolved_at).not.toBeNull();
+    expect(await readResolvedReview(reviewer, new Date(Date.now() + 3_600_000))).toEqual([]);
+  });
+
+  test('the resolved asks read runs and finds nothing in an empty project', async () => {
+    expect(await readResolvedAsks(caller(null), new Date(0))).toEqual([]);
+  });
+});

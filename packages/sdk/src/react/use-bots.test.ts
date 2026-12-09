@@ -48,6 +48,7 @@ const {
   useAddBotMemoryNote,
   useAddBotChannel,
   useAddBotMember,
+  useAllBotRuns,
   useArchiveBot,
   useBot,
   useBotChannels,
@@ -59,6 +60,8 @@ const {
   useBots,
   useCreateBot,
   useCreateBotImessagePairing,
+  useMarkBotRead,
+  useNeedsYou,
   useRemoveBotChannel,
   useRemoveBotImessageHandle,
   useRemoveBotMember,
@@ -438,5 +441,81 @@ describe('usePrefetchBot (intent to open a Bot)', () => {
   test('without a project id it does nothing', () => {
     usePrefetchBot(null)('B1');
     expect(prefetched).toEqual([]);
+  });
+});
+
+describe('Bots v1 (Bots = Agents)', () => {
+  const ws = 'http://test.local/workspaces/P1';
+  const run = (status: string) => ({ run_id: `r-${status}`, bot_id: 'ops', trigger: 'child', status });
+  const tick = (config: { refetchInterval: unknown }, data: unknown) =>
+    (config.refetchInterval as (query: unknown) => unknown)({ state: { data, error: null, status: 'success', fetchFailureCount: 0 } });
+
+  test('the v1 keys sit under the bots prefix; the needs-you key carries the bot filter', () => {
+    const prefix = qk.project.bots('P1');
+    expect(startsWith(qk.project.botAllRuns('P1'), prefix)).toBe(true);
+    expect(startsWith(qk.project.needsYou('P1'), prefix)).toBe(true);
+    expect(startsWith(qk.project.needsYou('P1', 'ops'), qk.project.needsYou('P1'))).toBe(true);
+    expect(qk.project.needsYou('P1', 'ops')).not.toEqual(qk.project.needsYou('P1', 'other') as never);
+    // One Bot's entry never prefixes the workspace-wide runs or the feed.
+    expect(startsWith(qk.project.botAllRuns('P1'), qk.project.bot('P1', 'ops'))).toBe(false);
+  });
+
+  test('useAllBotRuns reads /bot-runs, re-reads every 5 s while a run is running and every 60 s otherwise', async () => {
+    response = { runs: [run('running')] };
+    const query = useAllBotRuns('P1') as any;
+    expect(query.queryKey).toEqual(qk.project.botAllRuns('P1'));
+    expect(query.enabled).toBe(true);
+    expect((await query.queryFn()).map((r: { run_id: string }) => r.run_id)).toEqual(['r-running']);
+    expect(calls).toEqual([{ method: 'GET', url: `${ws}/bot-runs`, body: undefined }]);
+    expect(tick(query, [run('done'), run('running')])).toBe(5_000);
+    expect(tick(query, [run('done'), run('failed')])).toBe(60_000);
+    expect(tick(query, undefined)).toBe(60_000);
+    expect((useAllBotRuns(null) as any).enabled).toBe(false);
+    expect((useAllBotRuns('P1', { enabled: false }) as any).enabled).toBe(false);
+  });
+
+  test('useNeedsYou reads /needs-you every 15 s, with ?bot= in the request and the key only when given', async () => {
+    response = { items: [], resolved_today: [], by_bot: {} };
+    const all = useNeedsYou('P1') as any;
+    const one = useNeedsYou('P1', { bot: 'ops' }) as any;
+    expect(all.queryKey).toEqual(qk.project.needsYou('P1'));
+    expect(one.queryKey).toEqual(qk.project.needsYou('P1', 'ops'));
+    expect([all.enabled, one.enabled]).toEqual([true, true]);
+    expect([all.refetchInterval, one.refetchInterval]).toEqual([15_000, 15_000]);
+    expect(await all.queryFn()).toEqual({ items: [], resolved_today: [], by_bot: {} });
+    await one.queryFn();
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([`GET ${ws}/needs-you`, `GET ${ws}/needs-you?bot=ops`]);
+    expect((useNeedsYou(undefined) as any).enabled).toBe(false);
+    expect((useNeedsYou('P1', { enabled: false }) as any).enabled).toBe(false);
+  });
+
+  test('useMarkBotRead POSTs /read; the Bot shows read at once everywhere, and a refusal puts the dot back', async () => {
+    const unread = { ...BOT, bot_id: 'ops', unread: true };
+    seed(qk.project.bot('P1', 'ops'), unread);
+    seed(qk.project.botList('P1', false), [unread, { ...BOT, bot_id: 'other', unread: true }]);
+    const mark = useMarkBotRead('P1') as any;
+    const snapshot = await mark.onMutate('ops');
+    expect((read(qk.project.bot('P1', 'ops')) as any).unread).toBe(false);
+    expect((read(qk.project.botList('P1', false)) as any[]).map((b) => b.unread)).toEqual([false, true]);
+    await mark.mutationFn('ops');
+    expect(calls).toEqual([{ method: 'POST', url: `${base}/ops/read`, body: {} }]);
+    mark.onError(new Error('refused'), 'ops', snapshot);
+    expect(read(qk.project.bot('P1', 'ops'))).toEqual(unread);
+    expect((read(qk.project.botList('P1', false)) as any[]).map((b) => b.unread)).toEqual([true, true]);
+    // Success keeps the optimistic state and reads nothing again.
+    await mark.onMutate('ops');
+    mark.onSuccess?.(undefined, 'ops', undefined);
+    expect((read(qk.project.bot('P1', 'ops')) as any).unread).toBe(false);
+    expect(invalidated).toEqual([]);
+  });
+
+  test('useCreateBot and useUpdateBot send the v1 agent fields', async () => {
+    response = BOT;
+    await (useCreateBot('P1') as any).mutationFn({ name: 'Ops', color: '#1f6feb', model: null });
+    await (useUpdateBot('P1') as any).mutationFn({ botId: 'B1', input: { drive_enabled: true, capabilities: ['email'] } });
+    expect(calls).toEqual([
+      { method: 'POST', url: base, body: { name: 'Ops', color: '#1f6feb', model: null } },
+      { method: 'PATCH', url: `${base}/B1`, body: { drive_enabled: true, capabilities: ['email'] } },
+    ]);
   });
 });

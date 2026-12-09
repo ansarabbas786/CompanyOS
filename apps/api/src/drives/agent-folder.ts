@@ -1,0 +1,177 @@
+/**
+ * Agents' own folders (Bots v1, flag `kortix_bot`): the database side of
+ * `/Agents/<agent>`, mounted read-write at /drives/agent. The decisions are
+ * pure and live in ./folders.ts (`agentFolderOwner`, `agentFolderGrants`).
+ *
+ * - A session mounts the folder of its Bot chat's agent (the chat, or work
+ *   the chat started), else of the nearest primary agent on its spawn chain,
+ *   unless that agent's switch (`agent_profiles.drive_enabled`) is off.
+ * - A person reads the folder of each primary agent they may run, and writes
+ *   it when they own the agent (Personal Bot) or may write agents.
+ *
+ * Every function here runs only with `kortix_bot` on; the callers check it, so
+ * with the flag off none of these queries runs.
+ */
+import { schema } from '@kortix/db';
+import { and, eq, inArray, sql } from 'drizzle-orm';
+import { logger } from '../lib/logger';
+import { db } from '../shared/db';
+import { projectPrimaryAgents } from './agent-drives';
+import { FOLDER_MARKER, agentFolder, agentFolderEligible, agentFolderGrants, agentFolderOwner, isAgentFolder } from './folders';
+import { type DriveVolume, writeVolumeFile } from './volumes';
+
+/** The same bound as the Bot v0 spawn-chain walk (projects/lib/bots/memory.ts `sessionBot`). */
+const MAX_CHAIN_DEPTH = 20;
+
+interface ChainRow {
+  depth: number;
+  agent_name: string | null;
+  chat_agent: string | null;
+}
+
+/**
+ * The session and its server-written ancestors, nearest first, with each
+ * one's agent and, when the platform made it part of a Bot chat (the chat's
+ * current session, or a run of the chat: `agent_chat_runs`), that chat's
+ * agent. Only the server-written spawn edge is followed: `parent_session_id`
+ * is client-settable, `metadata.spawned_by_session` is not (the rule
+ * `sessionBot` and connectors/db-deps-principal.ts follow).
+ */
+async function sessionChain(projectId: string, sessionId: string): Promise<ChainRow[]> {
+  return (await db.execute(sql`
+    WITH RECURSIVE chain AS (
+      SELECT session_id, parent_session_id, project_id, metadata, agent_name, 0 AS depth
+        FROM kortix.project_sessions WHERE session_id = ${sessionId} AND project_id = ${projectId}
+      UNION ALL
+      SELECT p.session_id, p.parent_session_id, p.project_id, p.metadata, p.agent_name, c.depth + 1
+        FROM kortix.project_sessions p JOIN chain c ON p.session_id = c.parent_session_id
+       WHERE c.depth < ${MAX_CHAIN_DEPTH} AND p.project_id = c.project_id
+         AND c.metadata ->> 'spawned_by_session' = c.parent_session_id
+    )
+    SELECT c.depth, c.agent_name,
+           COALESCE(
+             (SELECT ch.agent_name FROM kortix.agent_chat_runs r JOIN kortix.agent_chats ch ON ch.chat_id = r.chat_id
+               WHERE r.session_id = c.session_id AND ch.project_id = c.project_id LIMIT 1),
+             (SELECT ch.agent_name FROM kortix.agent_chats ch
+               WHERE ch.current_session_id = c.session_id AND ch.project_id = c.project_id LIMIT 1)
+           ) AS chat_agent
+      FROM chain c
+     ORDER BY c.depth
+  `)) as unknown as ChainRow[];
+}
+
+/** Of `agentNames`, the ones whose own folder is switched off (`drive_enabled = false`). A missing row is on. */
+async function agentsWithDriveOff(projectId: string, agentNames: readonly string[]): Promise<Set<string>> {
+  if (agentNames.length === 0) return new Set();
+  const rows = await db
+    .select({ agentName: schema.agentProfiles.agentName })
+    .from(schema.agentProfiles)
+    .where(
+      and(
+        eq(schema.agentProfiles.projectId, projectId),
+        inArray(schema.agentProfiles.agentName, [...agentNames]),
+        eq(schema.agentProfiles.driveEnabled, false),
+      ),
+    );
+  return new Set(rows.map((row) => row.agentName));
+}
+
+/**
+ * The agent folder a session mounts at /drives/agent (`agentFolderOwner`), or
+ * null. The caller checks `kortix_bot`. An unknown session mounts none.
+ */
+export async function sessionAgentFolder(projectId: string, sessionId: string): Promise<string | null> {
+  const chain = await sessionChain(projectId, sessionId);
+  if (chain.length === 0) return null;
+  const lineAgents = chain.map((row) => row.agent_name).filter((name): name is string => !!name);
+  const chatAgent = chain.find((row) => row.chat_agent)?.chat_agent ?? null;
+  const primary = await projectPrimaryAgents(projectId);
+  const candidate = chatAgent ?? lineAgents.find((name) => agentFolderEligible(name, primary)) ?? null;
+  if (!candidate) return null;
+  const owner = agentFolderOwner({ lineAgents, chatAgent, primary, driveOff: await agentsWithDriveOff(projectId, [candidate]) });
+  return owner ? agentFolder(owner) : null;
+}
+
+/**
+ * The folder a new root session of `agentName` mounts at /drives/agent (the
+ * agent page's mount plan), or null. The caller checks `kortix_bot`.
+ */
+export async function agentOwnFolder(projectId: string, agentName: string): Promise<string | null> {
+  const primary = await projectPrimaryAgents(projectId);
+  if (!agentFolderEligible(agentName, primary)) return null;
+  const owner = agentFolderOwner({ lineAgents: [agentName], chatAgent: null, primary, driveOff: await agentsWithDriveOff(projectId, [agentName]) });
+  return owner ? agentFolder(owner) : null;
+}
+
+/**
+ * A person's computed grants on agents' own folders (`agentFolderGrants`).
+ * The caller checks `kortix_bot` and leaves admins out (they manage every
+ * folder). `usable` and `mayWriteAgents` are asked only when the project has
+ * a primary agent.
+ */
+export async function agentFolderGrantsFor(input: {
+  projectId: string;
+  userId: string;
+  usable: () => Promise<readonly string[]>;
+  mayWriteAgents: () => Promise<boolean>;
+}): Promise<Array<{ path: string; level: 'read' | 'write' }>> {
+  const primary = await projectPrimaryAgents(input.projectId);
+  const eligible = [...primary].filter((name) => agentFolderEligible(name, primary));
+  if (eligible.length === 0) return [];
+  const [usable, mayWriteAgents, rows] = await Promise.all([
+    input.usable(),
+    input.mayWriteAgents(),
+    db
+      .select({ agentName: schema.agentProfiles.agentName, ownerUserId: schema.agentProfiles.ownerUserId })
+      .from(schema.agentProfiles)
+      .where(and(eq(schema.agentProfiles.projectId, input.projectId), inArray(schema.agentProfiles.agentName, eligible))),
+  ]);
+  return agentFolderGrants({
+    userId: input.userId,
+    primary,
+    usable: new Set(usable),
+    mayWriteAgents,
+    owners: new Map(rows.map((row) => [row.agentName, row.ownerUserId])),
+  });
+}
+
+/**
+ * Make the folder exist on the volume (an empty `.keep`, as the Drive's
+ * create-folder route writes), so Files lists it before the agent writes
+ * anything. Best effort: an existing marker or a storage error changes
+ * nothing for the mount. Asked once per folder and process.
+ */
+export async function ensureAgentFolderMade(volume: DriveVolume, path: string): Promise<void> {
+  if (!isAgentFolder(path)) return;
+  const key = `${volume.name}\u0000${path}`;
+  if (madeFolders.has(key)) return;
+  madeFolders.add(key);
+  if (madeFolders.size > MADE_FOLDERS_MAX) madeFolders.delete(madeFolders.values().next().value!);
+  try {
+    await writeVolumeFile(volume, `${path}/${FOLDER_MARKER}`, new Uint8Array(), { overwrite: false });
+  } catch (err) {
+    // Already there (the usual answer after the first boot), or storage is busy: the mount creates the
+    // folder anyway, and the next process asks again.
+    logger.debug('[drives] agent folder marker not written', { path, error: err instanceof Error ? err.message.slice(0, 200) : String(err).slice(0, 200) });
+  }
+}
+
+const MADE_FOLDERS_MAX = 10_000;
+// replica-local: folders this process already asked the volume to make; a miss only costs one more write.
+const madeFolders = new Set<string>();
+
+/**
+ * Bring every running session of the project in line after an agent's folder
+ * switch (`agent_profiles.drive_enabled`) changed: a box attaches or detaches
+ * /drives/agent at once instead of at its next boot. Call it after the
+ * profile write commits. Answers how many sessions are not in line yet
+ * (`enforceProjectMounts`). A project with no Files answers 0.
+ */
+export async function onAgentDriveSwitch(projectId: string, agentName: string): Promise<number> {
+  const { enforceProjectMounts, findProjectDrive } = await import('./service');
+  const drive = await findProjectDrive(projectId);
+  if (!drive) return 0;
+  const pending = await enforceProjectMounts(drive);
+  logger.info('[drives] agent folder switch followed', { projectId, agentName, pending });
+  return pending;
+}

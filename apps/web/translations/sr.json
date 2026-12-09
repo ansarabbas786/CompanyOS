@@ -29719,5 +29719,166 @@
     "startAction": "Покрени бесплатни пробни период",
     "retryAction": "Покушај поново",
     "onboardingFailed": "Нисмо могли да отворимо твој први разговор. Покрени га из бочне траке."
+  },
+  "bots": {
+    "nav": {
+      "title": "Ботови",
+      "you": "Ти: {text}",
+      "unread": "Непрочитано",
+      "working": "Ради",
+      "needsYou": "Чека те",
+      "resolvedToday": "Решено данас",
+      "kinds": {
+        "question": "Питања",
+        "permission": "Дозволе",
+        "approval": "Одобрења",
+        "access": "Захтеви за приступ",
+        "review": "Прегледи",
+        "change_request": "Захтеви за измену",
+        "goal": "Циљеви"
+      },
+      "sessions": "Сесије",
+      "workingFor": "Ради · {duration}",
+      "minutes": "{minutes} мин",
+      "hours": "{hours} ч {minutes} мин",
+      "done": "Готово",
+      "failed": "Није успело",
+      "progress": "{done} од {total}",
+      "showAll": "Прикажи све ({count})",
+      "showLess": "Прикажи мање"
+    },
+    "home": {
+      "title": "Сви ботови",
+      "tabs": "Групе ботова",
+      "personal": "Лични",
+      "team": "Тим",
+      "createBot": "Направи бот",
+      "needsYou": "Чека те",
+      "sessions": "Сесије",
+      "emptyPersonalTitle": "Још нема личних ботова",
+      "emptyPersonalDescription": "Направи бот који само ти можеш да користиш.",
+      "emptyTeamTitle": "Још нема тимских ботова",
+      "emptyTeamDescription": "Ботови подељени са радним простором појављују се овде."
+    },
+    "create": {
+      "nameTaken": "Drugi bot ili agent već ima ovo ime. Izaberi drugo.",
+      "personal": "Samo ti",
+      "team": "Svi u radnom prostoru"
+    },
+    "page": {
+      "needsYou": {
+        "label": "Čeka na tebe",
+        "loadFailed": "„Čeka na tebe“ nije učitano",
+        "empty": "Ništa ne čeka na tebe",
+        "resolvedToday": "Rešeno danas",
+        "resolved": "Rešeno",
+        "kind": {
+          "question": "Pitanje",
+          "permission": "Dozvola",
+          "approval": "Odobrenje",
+          "access": "Pristup",
+          "review": "Pregled",
+          "change_request": "Zahtev za izmenu",
+          "goal": "Cilj"
+        }
+      },
+      "files": {
+        "tab": "Fajlovi",
+        "label": "Fajlovi bota",
+        "off": "Folder bota {name} je isključen. Uključi ga pod Drive u njegovim podešavanjima.",
+        "loadFailed": "Fajlovi nisu učitani",
+        "empty": "{name} još nije sačuvao nijedan fajl.",
+        "open": "Otvori u Fajlovima",
+        "openAll": "Otvori svih {count} u Fajlovima"
+      }
+    },
+    "modal": {
+      "saveFailed": "Bot nije sačuvan",
+      "color": "Boja",
+      "colorHint": "Njegova boja u biračima i listama.",
+      "colorNone": "Bez boje",
+      "colorCustom": "Prilagođena boja",
+      "colors": {
+        "blue": "Plava",
+        "green": "Zelena",
+        "yellow": "Žuta",
+        "orange": "Narandžasta",
+        "red": "Crvena",
+        "purple": "Ljubičasta"
+      },
+      "model": "Model",
+      "modelDefault": "Podrazumevani za radni prostor",
+      "modelDefaultHint": "Prati podrazumevani model radnog prostora",
+      "modelPinned": "Fiksiran za ovog bota",
+      "modelUseDefault": "Koristi podrazumevani",
+      "builtinNote": "Kortix upravlja uputstvima i modelom za {name}.",
+      "nav": {
+        "access": "Pristup",
+        "drive": "Drive",
+        "capabilities": "Mogućnosti",
+        "advanced": "Napredno"
+      },
+      "subtitle": {
+        "access": "Ko može da koristi {name}. Svaka osoba ima svoje ćaskanje.",
+        "apps": "Aplikacije koje {name} sme da koristi u svakoj sesiji.",
+        "drive": "Sopstveni folder bota {name} u Drive-u.",
+        "capabilities": "Šta {name} sme da koristi pored aplikacija. Svaka traži i svoje podešavanje radnog prostora."
+      },
+      "advanced": {
+        "title": "Sva podešavanja agenta",
+        "hint": "Veštine, alati, tajne i okidači za {name}.",
+        "open": "Otvori"
+      },
+      "access": {
+        "personalTitle": "Samo ti",
+        "personalHint": "{name} je lični bot. Niko drugi ne može da ga koristi.",
+        "shareWithWorkspace": "Podeli sa radnim prostorom",
+        "shareTitle": "Podeliti {name} sa radnim prostorom?",
+        "shareDescription": "Svi u radnom prostoru mogu da koriste {name}, svako u svom ćaskanju. Postaje timski bot.",
+        "share": "Podeli",
+        "shared": "{name} je sada timski bot",
+        "shareFailed": "Bot nije podeljen",
+        "teamTitle": "Timski bot",
+        "teamHint": "Svi kojima je {name} dodeljen mogu da ga koriste, svako u svom ćaskanju.",
+        "manage": "Upravljaj pristupom"
+      },
+      "drive": {
+        "folder": "Sopstveni folder",
+        "folderHint": "Njegovi fajlovi i beleške. Njegove sesije ga vide u /drives/agent.",
+        "pathHint": "Gde je folder u Drive-u",
+        "open": "Otvori folder",
+        "failed": "Podešavanje foldera nije promenjeno"
+      },
+      "capabilities": {
+        "noneAvailable": "Nijedna mogućnost nije uključena u ovom radnom prostoru. Uključi ih u podešavanjima radnog prostora.",
+        "failed": "Mogućnosti nisu promenjene",
+        "followsWorkspace": "Prati podešavanja radnog prostora dok ovde ne promeniš prekidač.",
+        "vault": {
+          "title": "Trezor",
+          "hint": "Čuva i koristi svoje lozinke i ključeve."
+        },
+        "payments": {
+          "title": "Plaćanja",
+          "hint": "Plaća karticom koju je neko podelio sa njim."
+        },
+        "browser": {
+          "title": "Pregledač",
+          "hint": "Prijavljuje se i radi u pregledaču u oblaku."
+        },
+        "email": {
+          "title": "Imejl",
+          "hint": "Šalje i prima imejlove."
+        },
+        "phone": {
+          "title": "Telefon",
+          "hint": "Šalje poruke i upućuje pozive."
+        }
+      },
+      "apps": {
+        "readOnly": "Samo osobe koje mogu da menjaju agente menjaju aplikacije bota.",
+        "allNote": "Aplikacije povezane kasnije su uključene i za {name}.",
+        "listNote": "Aplikacije povezane kasnije ostaju isključene za {name} dok ih ne uključiš."
+      }
+    }
   }
 }

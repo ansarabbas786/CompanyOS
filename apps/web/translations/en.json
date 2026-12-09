@@ -29719,5 +29719,166 @@
     "startAction": "Start free trial",
     "retryAction": "Try again",
     "onboardingFailed": "Could not open your first chat. Start one from the sidebar."
+  },
+  "bots": {
+    "nav": {
+      "title": "Bots",
+      "you": "You: {text}",
+      "unread": "Unread",
+      "working": "Working",
+      "needsYou": "Needs you",
+      "resolvedToday": "Resolved today",
+      "kinds": {
+        "question": "Questions",
+        "permission": "Permissions",
+        "approval": "Approvals",
+        "access": "Access requests",
+        "review": "Reviews",
+        "change_request": "Change requests",
+        "goal": "Goals"
+      },
+      "sessions": "Sessions",
+      "workingFor": "Working · {duration}",
+      "minutes": "{minutes}m",
+      "hours": "{hours}h {minutes}m",
+      "done": "Done",
+      "failed": "Failed",
+      "progress": "{done} of {total}",
+      "showAll": "Show all {count}",
+      "showLess": "Show less"
+    },
+    "home": {
+      "title": "All bots",
+      "tabs": "Bot groups",
+      "personal": "Personal",
+      "team": "Team",
+      "createBot": "Create Bot",
+      "needsYou": "Needs you",
+      "sessions": "Sessions",
+      "emptyPersonalTitle": "No personal bots yet",
+      "emptyPersonalDescription": "Create a bot that only you can use.",
+      "emptyTeamTitle": "No team bots yet",
+      "emptyTeamDescription": "Bots shared with the workspace show here."
+    },
+    "create": {
+      "nameTaken": "Another bot or agent already has this name. Pick another.",
+      "personal": "Only you",
+      "team": "Everyone in the workspace"
+    },
+    "page": {
+      "needsYou": {
+        "label": "Needs you",
+        "loadFailed": "Needs you did not load",
+        "empty": "Nothing needs you",
+        "resolvedToday": "Resolved today",
+        "resolved": "Resolved",
+        "kind": {
+          "question": "Question",
+          "permission": "Permission",
+          "approval": "Approval",
+          "access": "Access",
+          "review": "Review",
+          "change_request": "Change request",
+          "goal": "Goal"
+        }
+      },
+      "files": {
+        "tab": "Files",
+        "label": "Bot files",
+        "off": "{name}'s folder is off. Turn it on under Drive in its settings.",
+        "loadFailed": "Files did not load",
+        "empty": "{name} has not saved a file yet.",
+        "open": "Open in Files",
+        "openAll": "Open all {count} in Files"
+      }
+    },
+    "modal": {
+      "saveFailed": "Could not save the bot",
+      "color": "Color",
+      "colorHint": "Its color in pickers and lists.",
+      "colorNone": "No color",
+      "colorCustom": "Custom color",
+      "colors": {
+        "blue": "Blue",
+        "green": "Green",
+        "yellow": "Yellow",
+        "orange": "Orange",
+        "red": "Red",
+        "purple": "Purple"
+      },
+      "model": "Model",
+      "modelDefault": "Workspace default",
+      "modelDefaultHint": "Follows the workspace default",
+      "modelPinned": "Pinned for this bot",
+      "modelUseDefault": "Use default",
+      "builtinNote": "Kortix manages the instructions and model of {name}.",
+      "nav": {
+        "access": "Access",
+        "drive": "Drive",
+        "capabilities": "Capabilities",
+        "advanced": "Advanced"
+      },
+      "subtitle": {
+        "access": "Who can use {name}. Each person gets their own chat.",
+        "apps": "The apps {name} may use in every session.",
+        "drive": "The own folder of {name} in Drive.",
+        "capabilities": "What {name} may use beyond apps. Each also needs its workspace setting."
+      },
+      "advanced": {
+        "title": "Full agent settings",
+        "hint": "Skills, tools, secrets and triggers of {name}.",
+        "open": "Open"
+      },
+      "access": {
+        "personalTitle": "Only you",
+        "personalHint": "{name} is Personal. No one else can use it.",
+        "shareWithWorkspace": "Share with workspace",
+        "shareTitle": "Share {name} with the workspace?",
+        "shareDescription": "Everyone in the workspace can use {name}, each in their own chat. It becomes a Team bot.",
+        "share": "Share",
+        "shared": "{name} is now a Team bot",
+        "shareFailed": "Could not share the bot",
+        "teamTitle": "Team bot",
+        "teamHint": "Everyone granted {name} can use it, each in their own chat.",
+        "manage": "Manage access"
+      },
+      "drive": {
+        "folder": "Own folder",
+        "folderHint": "Its files and notes. Its sessions see it at /drives/agent.",
+        "pathHint": "Where the folder lives in Drive",
+        "open": "Open folder",
+        "failed": "Could not change the folder setting"
+      },
+      "capabilities": {
+        "noneAvailable": "No capability is on in this workspace. Turn them on in workspace settings.",
+        "failed": "Could not change the capabilities",
+        "followsWorkspace": "Follows workspace settings until you change a switch here.",
+        "vault": {
+          "title": "Vault",
+          "hint": "Keeps and uses its own passwords and keys."
+        },
+        "payments": {
+          "title": "Payments",
+          "hint": "Pays with a card someone shared with it."
+        },
+        "browser": {
+          "title": "Browser",
+          "hint": "Signs in and works in a cloud browser."
+        },
+        "email": {
+          "title": "Email",
+          "hint": "Sends and receives email."
+        },
+        "phone": {
+          "title": "Phone",
+          "hint": "Sends texts and makes calls."
+        }
+      },
+      "apps": {
+        "readOnly": "Only people who can edit agents change the apps of a bot.",
+        "allNote": "Apps connected later are on for {name} too.",
+        "listNote": "Apps connected later stay off for {name} until you turn them on."
+      }
+    }
   }
 }

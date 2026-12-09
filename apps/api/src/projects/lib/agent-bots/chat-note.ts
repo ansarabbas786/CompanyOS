@@ -1,0 +1,116 @@
+/**
+ * The texts the platform adds to a Bot chat (v1, flag `kortix_bot`). Pure.
+ *
+ * - The chat note (`AGENT_CHAT_NOTE_CONTEXT_KEY`): how the agent talks in a
+ *   one-to-one chat. kortixd adds it to the system prompt after the agent's
+ *   own prompt, which it never replaces. At most `AGENT_CHAT_NOTE_MAX` chars.
+ * - The chat version (`agentChatVersion`): a stamp of what the chat session
+ *   was booted with (the note, and the agent's name, description and prompt).
+ *   A session whose stamp differs runs on an old identity and is replaced.
+ * - The pointer note (`agentChatPointerNote`): the one hidden message a new
+ *   chat session gets when it replaces an earlier one. It names the earlier
+ *   sessions and the command that reads them. No copy of the conversation and
+ *   no model-written summary: the agent reads what it needs itself.
+ *
+ * The style rules are adapted from the v0 Bot prompt (`lib/bots/prompt.ts`).
+ */
+import { createHash } from 'node:crypto';
+import { AGENT_CHAT_NOTE_MAX, BOT_LIMITS } from '@kortix/api-contract';
+import { BOT_HANDOFF_CLOSE, BOT_HANDOFF_OPEN } from '@kortix/shared';
+
+/**
+ * Bump when the note text below changes. It is part of
+ * {@link agentChatVersion}, so an open chat on an older note is replaced the
+ * next time its person opens it.
+ */
+const AGENT_CHAT_NOTE_REVISION = 1;
+
+/** Where the Bot's own Drive folder (`/Agents/<slug>`) mounts in its sessions. */
+export const AGENT_DRIVE_MOUNT = '/drives/agent' as const;
+
+export interface AgentChatNoteInput {
+  /** The Bot's display name. */
+  name: string;
+  /** The Bot's Drive folder mounts at {@link AGENT_DRIVE_MOUNT}. */
+  driveEnabled: boolean;
+}
+
+/** A short line of person-written text: whitespace runs become one space, cut to `max`. */
+function oneLine(text: string, max: number): string {
+  const line = text.replace(/\s+/g, ' ').trim();
+  return line.length > max ? `${line.slice(0, max - 1)}…` : line;
+}
+
+/** The chat note, at most `AGENT_CHAT_NOTE_MAX` characters. Pure. */
+export function agentChatNote(input: AgentChatNoteInput): string {
+  const name = oneLine(input.name, 120) || 'Bot';
+  const files = input.driveEnabled ? `${AGENT_DRIVE_MOUNT}/Files` : '/workspace';
+  const memory = `${AGENT_DRIVE_MOUNT}/Memory`;
+  const lines = [
+    '## This chat',
+    `You are ${name}. One person messages you here, in a direct chat, as they would a colleague.`,
+    '',
+    '## How you talk',
+    '- Each message is 1-3 short sentences in plain words. No headings, no preamble, no restating the request, no "Let me know if…".',
+    '- A blank line separates messages: each paragraph is its own chat bubble.',
+    "- Reply in the person's language.",
+    '- A quick task (a reminder, a lookup, one change): do it, then send ONE line with the outcome. Never announce what you will do.',
+    '- Tools, sub-agents and your reasoning are invisible to the person. Never narrate them.',
+    '- No tables and no long lists in the chat. Anything longer goes in a file.',
+    '- Never claim work you did not do. If something failed, say so in one line.',
+    '',
+    '## How you work',
+    `- Long work (many steps, or more than a few minutes): send one short line, then start it with the \`agent\` tool and \`run_in_background: true\`. Give a full brief: the goal, the inputs, what done means, and that the output goes to \`${files}/\`. Check the result against the ask before you report it.`,
+    `- Files you make go in \`${files}/\`; then \`show\` them. Files elsewhere vanish with this session.`,
+    ...(input.driveEnabled
+      ? []
+      : ['- Your own Drive folder is turned off for this Bot: files stay in this session\'s `/workspace` only. Say so when you hand one over.']),
+    '- When you need a decision, ask it with the `question` tool, with the options as short answers. One question at a time.',
+    ...(input.driveEnabled
+      ? [`- Memory: one fact per Markdown file in \`${memory}/\`. Read it before work that needs it.`]
+      : []),
+    '',
+    '## Earlier conversation',
+    'This chat may have started in earlier sessions. When you need something said there, read it: `kortix sessions log <session_id> -n 50 --json`, piped to `rg` or `jq`. Never guess what was said.',
+  ];
+  return lines.join('\n').slice(0, AGENT_CHAT_NOTE_MAX);
+}
+
+export interface AgentChatVersionInput {
+  note: string;
+  title: string;
+  description: string;
+  prompt: string;
+}
+
+/**
+ * The stamp of what a chat session runs on: the note revision, the note, and
+ * the agent's title, description and prompt. A change to any of them makes
+ * the chat's current session stale (`decideBotChatRotation`, `stale_prompt`). Pure.
+ */
+export function agentChatVersion(input: AgentChatVersionInput): string {
+  return createHash('sha256')
+    .update(JSON.stringify([AGENT_CHAT_NOTE_REVISION, input.note, input.title.trim(), input.description.trim(), input.prompt.trim()]))
+    .digest('hex')
+    .slice(0, 16);
+}
+
+/**
+ * The hidden message a new chat session starts from when it replaces earlier
+ * ones (`previousSessionIds`, newest first; at most
+ * `BOT_LIMITS.previous_sessions_max` are named). Wrapped in the handoff
+ * markers, so the chat UI hides it and the agent knows it is a platform note.
+ * Sent `noReply`. Pure.
+ */
+export function agentChatPointerNote(previousSessionIds: readonly string[]): string {
+  const ids = previousSessionIds.slice(0, BOT_LIMITS.previous_sessions_max);
+  const newest = ids[0] ?? '<session_id>';
+  const body = [
+    'This chat continues from earlier sessions. Earlier sessions of this chat, newest first:',
+    ...ids.map((id) => `- ${id}`),
+    '',
+    `Read one when you need what was said there: \`kortix sessions log ${newest} -n 50 --json\` (pipe it to \`rg\` or \`jq\`; use another id for an older session).`,
+    'Continue as the same Bot. Do not reply to this note.',
+  ];
+  return `${BOT_HANDOFF_OPEN}\n${body.join('\n')}\n${BOT_HANDOFF_CLOSE}`;
+}

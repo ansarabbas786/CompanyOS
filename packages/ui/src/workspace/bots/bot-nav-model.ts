@@ -1,0 +1,143 @@
+import type { Bot, BotRun, NeedsYouItem, NeedsYouKind } from '@kortix/sdk';
+import { isMyKortixAgentName } from '@kortix/shared';
+
+/**
+ * The pure rules behind the Bots column and the All bots page: which Bot sits
+ * in which tab, how the Needs-you items and the working sessions group, and
+ * the short labels they show. No React, no I/O: the tests read them directly.
+ */
+
+/** My Kortix: the platform's own Bot. The API marks it `builtin`; older answers name it only by slug. */
+export function isMyKortixBot(bot: Pick<Bot, 'bot_id'> & { builtin?: boolean }): boolean {
+  return bot.builtin === true || isMyKortixAgentName(bot.bot_id);
+}
+
+export type BotsTab = 'personal' | 'team';
+
+/**
+ * The All bots tab of a Bot. Personal: the caller created it, or it is My
+ * Kortix (every person has their own one-to-one chat with it). Team: every
+ * other Bot the caller may use.
+ */
+export function botsTabOf(bot: Pick<Bot, 'bot_id'> & { builtin?: boolean; personal?: boolean }): BotsTab {
+  return bot.personal === true || isMyKortixBot(bot) ? 'personal' : 'team';
+}
+
+/** The Bots of one tab, in the API's order (My Kortix first). */
+export function botsInTab<T extends Pick<Bot, 'bot_id'> & { builtin?: boolean; personal?: boolean }>(
+  bots: readonly T[],
+  tab: BotsTab,
+): T[] {
+  return bots.filter((bot) => botsTabOf(bot) === tab);
+}
+
+/** The Needs-you groups, in the order the column lists them: what blocks an agent first. */
+export const NEEDS_YOU_KIND_ORDER: readonly NeedsYouKind[] = [
+  'question',
+  'permission',
+  'approval',
+  'access',
+  'review',
+  'change_request',
+  'goal',
+];
+
+export interface NeedsYouGroup {
+  kind: NeedsYouKind;
+  items: NeedsYouItem[];
+}
+
+/** Items grouped by kind in `NEEDS_YOU_KIND_ORDER`; each group keeps the feed's order (newest first). Empty kinds are left out. */
+export function groupNeedsYou(items: readonly NeedsYouItem[]): NeedsYouGroup[] {
+  return NEEDS_YOU_KIND_ORDER.map((kind) => ({ kind, items: items.filter((item) => item.kind === kind) })).filter(
+    (group) => group.items.length > 0,
+  );
+}
+
+/** One Bot's items, for its card on the All bots page. */
+export function needsYouOfBot(items: readonly NeedsYouItem[] | undefined, botId: string): NeedsYouItem[] {
+  return (items ?? []).filter((item) => item.bot_id === botId);
+}
+
+/**
+ * The web path of an item. The API writes `href` relative to the workspace
+ * (`/review?item=…`, `/sessions/<id>`), so it goes under the workspace base.
+ * A path that already starts with the base stays as it is. Null for a value
+ * that is not a path, so a bad item never navigates off the app.
+ */
+export function needsYouPath(base: string, href: string): string | null {
+  if (!href.startsWith('/') || href.startsWith('//')) return null;
+  if (href === base || href.startsWith(`${base}/`) || href.startsWith(`${base}?`)) return href;
+  return `${base}${href}`;
+}
+
+export interface BotRunGroup {
+  botId: string;
+  runs: BotRun[];
+}
+
+/**
+ * Working sessions grouped by Bot. In a group the running ones come first,
+ * then the newest. Groups follow their newest session, so the Bot that moved
+ * last is on top.
+ */
+export function groupRunsByBot(runs: readonly BotRun[]): BotRunGroup[] {
+  const groups = new Map<string, BotRun[]>();
+  for (const run of runs) {
+    const list = groups.get(run.bot_id);
+    if (list) list.push(run);
+    else groups.set(run.bot_id, [run]);
+  }
+  const newest = (list: readonly BotRun[]) => list.reduce((max, run) => (run.created_at > max ? run.created_at : max), '');
+  return [...groups.entries()]
+    .map(([botId, list]) => ({
+      botId,
+      runs: [...list].sort(
+        (a, b) =>
+          Number(b.status === 'running') - Number(a.status === 'running') || b.created_at.localeCompare(a.created_at),
+      ),
+    }))
+    .sort((a, b) => newest(b.runs).localeCompare(newest(a.runs)));
+}
+
+/** One Bot's sessions, running first, then the newest: for its card on the All bots page. */
+export function runsOfBot(runs: readonly BotRun[] | undefined, botId: string): BotRun[] {
+  return groupRunsByBot((runs ?? []).filter((run) => run.bot_id === botId))[0]?.runs ?? [];
+}
+
+/** Steps done out of all, for "2 of 5". Null when the session wrote no plan. */
+export function runProgress(run: Pick<BotRun, 'status' | 'steps'>): { done: number; total: number } | null {
+  const steps = run.steps ?? [];
+  if (steps.length === 0) return null;
+  // A finished task counts every step done; a running or failed one counts what its session marked done.
+  const done = run.status === 'done' ? steps.length : steps.filter((step) => step.status === 'completed').length;
+  return { done, total: steps.length };
+}
+
+/** How long a session has worked, in whole minutes (at least 0). */
+export function elapsedMinutes(since: string, now: number): number {
+  const start = Date.parse(since);
+  if (!Number.isFinite(start)) return 0;
+  return Math.max(0, Math.floor((now - start) / 60_000));
+}
+
+/** The second line of a Bot row: the last message ("You: " before the caller's own), else the description, else null. */
+export function botRowPreview(
+  bot: Pick<Bot, 'description'> & { last_message?: Bot['last_message'] },
+  youPrefix: (text: string) => string,
+): string | null {
+  const text = bot.last_message?.text?.trim();
+  if (text) return bot.last_message?.from === 'person' ? youPrefix(text) : text;
+  const description = bot.description?.trim();
+  return description ? description : null;
+}
+
+/** Open items that wait on the caller for one Bot: the v1 count, else the v0 inbox count. */
+export function botNeedsYouCount(bot: Pick<Bot, 'open_inbox_count'> & { needs_you_count?: number }): number {
+  return bot.needs_you_count ?? bot.open_inbox_count ?? 0;
+}
+
+/** Whether a text matches a search needle (already lowercased and trimmed). */
+export function botMatches(bot: Pick<Bot, 'name' | 'description'>, needle: string): boolean {
+  return !needle || `${bot.name} ${bot.description ?? ''}`.toLowerCase().includes(needle);
+}

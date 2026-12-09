@@ -1,0 +1,149 @@
+/**
+ * The Bots of a workspace (v1, flag `kortix_bot`): the primary agents of its
+ * kortix.yaml, My Kortix first when `builtin_agents.my_kortix` is on. One rule
+ * (D1): `agents.<slug>.primary: true`. A non-primary agent is never a Bot,
+ * also when it is the `default_agent`.
+ *
+ * The roster is the one a running workspace applies: the manifest the access
+ * path reads (`readAccessManifest`: the config volume head or git), validated
+ * by `runtimeManifest` (an agent with an error is `enabled: false`) and
+ * parsed by `extractAgents`, as `loadProjectAgents` does. The identity keys
+ * (`title`, `description`, `color`, `model`, `prompt`) come from the same
+ * merged blocks. A prompt in a `prompt_file` is read at the version the
+ * manifest was read at, all files of one roster in one batch.
+ *
+ * Imports no session-lifecycle code: session create reads it (`session-hooks.ts`).
+ */
+import { MY_KORTIX_AGENT_NAME, MY_KORTIX_DISPLAY_NAME, agentDisplayName } from '@kortix/shared';
+import { logger } from '../../../lib/logger';
+import { extractAgents } from '../../agents';
+import { configReaderAt, type ConfigStoreProject } from '../../config-source';
+import { isRepoFileNotFoundError } from '../../git';
+import { runtimeManifest, synthesizeBlankManifest } from '../../manifest-io';
+import type { ParsedManifest } from '../../trigger-types';
+import { readAccessManifest } from '../config-volume-head';
+import { MY_KORTIX_DESCRIPTION, projectBuiltinAgents } from '../my-kortix-agent';
+
+/** One Bot as the roster knows it: a primary agent, or My Kortix. */
+export interface BotAgent {
+  slug: string;
+  /** `title || ` the derived name (`agentDisplayName`). */
+  name: string;
+  /** `agents.<slug>.title` as written; null when unset. */
+  title: string | null;
+  description: string;
+  color: string | null;
+  model: string | null;
+  enabled: boolean;
+  /** My Kortix: platform-owned prompt, name and model. */
+  builtin: boolean;
+  /** The inline `prompt`, or null when the agent names a `prompt_file` (or has no prompt). */
+  inlinePrompt: string | null;
+  /** `agents.<slug>.prompt_file`, or null. */
+  promptFile: string | null;
+}
+
+export interface BotRoster {
+  /** My Kortix first (when on), then the primary agents in kortix.yaml order. */
+  bots: BotAgent[];
+  /** Every agent key the manifest declares (primary or not), lowercase: a new Bot's slug avoids them. */
+  agentKeys: Set<string>;
+  /** The manifest the roster was read from; null when none could be read. */
+  manifest: ParsedManifest | null;
+}
+
+type Table = Record<string, unknown>;
+const table = (value: unknown): Table => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Table) : {});
+const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() ? value : null);
+
+/** The My Kortix entry: listed first, enabled, its prompt never served. */
+function myKortixBot(): BotAgent {
+  return {
+    slug: MY_KORTIX_AGENT_NAME,
+    name: MY_KORTIX_DISPLAY_NAME,
+    title: null,
+    description: MY_KORTIX_DESCRIPTION,
+    color: null,
+    model: null,
+    enabled: true,
+    builtin: true,
+    inlinePrompt: null,
+    promptFile: null,
+  };
+}
+
+/** The Bots of `manifest` (a manifest as read; null: none committed yet). Pure apart from validation. */
+export function botRosterOf(manifest: ParsedManifest | null, project: { name?: string; manifestPath?: string | null }): BotRoster {
+  const read = manifest ?? synthesizeBlankManifest({ name: project.name, manifestPath: project.manifestPath });
+  const applied = runtimeManifest(read);
+  const specs = extractAgents(applied).specs;
+  const blocks = table(applied.raw.agents);
+  const bots: BotAgent[] = projectBuiltinAgents(manifest?.raw ?? null).my_kortix ? [myKortixBot()] : [];
+  for (const spec of specs) {
+    if (spec.primary !== true || spec.name === MY_KORTIX_AGENT_NAME) continue;
+    const block = table(blocks[spec.name]);
+    const title = text(block.title)?.trim() ?? null;
+    bots.push({
+      slug: spec.name,
+      name: agentDisplayName(spec.name, title),
+      title,
+      description: text(block.description) ?? '',
+      color: text(block.color),
+      model: text(block.model),
+      enabled: spec.enabled,
+      builtin: false,
+      inlinePrompt: text(block.prompt_file) ? null : (typeof block.prompt === 'string' ? block.prompt : null),
+      promptFile: text(block.prompt_file),
+    });
+  }
+  return { bots, agentKeys: new Set(Object.keys(blocks).map((key) => key.toLowerCase())), manifest };
+}
+
+/**
+ * The workspace's Bots now. Never throws for an unreadable manifest: it reads
+ * as no project agent (My Kortix only when the file turns it on), as
+ * `loadProjectAgents` without `rethrowReadErrors`.
+ */
+export async function loadBotRoster(project: ConfigStoreProject & { name?: string }): Promise<BotRoster> {
+  let manifest: ParsedManifest | null;
+  try {
+    manifest = await readAccessManifest(project);
+  } catch (error) {
+    logger.warn('[agent-bots] manifest not read; no Bot listed', { project_id: project.projectId, error: error instanceof Error ? error.message : String(error) });
+    return { bots: [], agentKeys: new Set(), manifest: null };
+  }
+  return botRosterOf(manifest, project);
+}
+
+/**
+ * The prompt text of each Bot in `bots`, by slug: the inline prompt, or its
+ * `prompt_file` read at the version `manifest` was read at. Files are fetched
+ * in one batch. A file that is gone, or a read that fails, reads as `''`
+ * (logged). My Kortix's prompt is platform-owned: always `''`.
+ */
+export async function botPrompts(
+  project: ConfigStoreProject,
+  manifest: ParsedManifest | null,
+  bots: readonly BotAgent[],
+): Promise<Map<string, string>> {
+  const prompts = new Map<string, string>();
+  const withFile = bots.filter((bot) => !bot.builtin && bot.promptFile);
+  for (const bot of bots) prompts.set(bot.slug, bot.builtin ? '' : (bot.inlinePrompt ?? ''));
+  if (withFile.length === 0) return prompts;
+  try {
+    const reader = await configReaderAt(project, manifest?.commit ?? project.defaultBranch, { gitAuth: 'none' });
+    await reader.prefetchFiles(withFile.map((bot) => bot.promptFile!));
+    await Promise.all(
+      withFile.map(async (bot) => {
+        try {
+          prompts.set(bot.slug, await reader.readFile(bot.promptFile!));
+        } catch (error) {
+          if (!isRepoFileNotFoundError(error)) throw error;
+        }
+      }),
+    );
+  } catch (error) {
+    logger.warn('[agent-bots] prompt files not read', { project_id: project.projectId, error: error instanceof Error ? error.message : String(error) });
+  }
+  return prompts;
+}

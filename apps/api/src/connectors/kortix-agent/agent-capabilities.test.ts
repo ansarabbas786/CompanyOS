@@ -1,0 +1,91 @@
+import { describe, expect, test } from 'bun:test';
+import {
+  AGENT_CAPABILITY_FLAGS,
+  capabilityOfConnectorSlug,
+  capabilityOfService,
+  resolveAgentCapabilities,
+  storedCapabilityList,
+  withheldAgentCapabilities,
+  withheldCapabilityFlags,
+} from './agent-capabilities';
+
+/** A project's metadata with these flags on. */
+const flags = (...on: string[]) => ({ experimental: Object.fromEntries(on.map((key) => [key, true])) });
+const ALL_CAPABILITY_FLAGS = ['agent_vault', 'agent_payments', 'platinum_browser', 'email_channel', 'phone_channel'];
+
+describe('resolveAgentCapabilities', () => {
+  test('kortix_bot off: every capability whose workspace flag is on, whatever the profile says', () => {
+    const metadata = flags('agent_vault', 'email_channel');
+    expect(resolveAgentCapabilities(metadata, null)).toEqual(['vault', 'email']);
+    expect(resolveAgentCapabilities(metadata, [])).toEqual(['vault', 'email']);
+    expect(resolveAgentCapabilities(metadata, ['phone'])).toEqual(['vault', 'email']);
+  });
+
+  test('kortix_bot on, no per-agent list (null or no row): today\'s behavior', () => {
+    const metadata = flags('kortix_bot', 'agent_vault', 'agent_payments');
+    expect(resolveAgentCapabilities(metadata, null)).toEqual(['vault', 'payments']);
+    expect(resolveAgentCapabilities(metadata, undefined)).toEqual(['vault', 'payments']);
+  });
+
+  test('kortix_bot on with a list: the list, narrowed to what the workspace has on', () => {
+    // `platinum_browser` is available only where Platinum is configured; the unit env has none.
+    const metadata = flags('kortix_bot', 'agent_vault', 'agent_payments', 'email_channel');
+    expect(resolveAgentCapabilities(metadata, [])).toEqual([]);
+    expect(resolveAgentCapabilities(metadata, ['email', 'vault'])).toEqual(['vault', 'email']);
+    // phone is in the list but its workspace flag is off: the workspace flag still decides availability.
+    expect(resolveAgentCapabilities(metadata, ['phone', 'payments'])).toEqual(['payments']);
+  });
+
+  test('an unknown stored value never names a capability', () => {
+    const metadata = flags('kortix_bot', ...ALL_CAPABILITY_FLAGS);
+    expect(resolveAgentCapabilities(metadata, ['imessage', 'root', 'vault'])).toEqual(['vault']);
+  });
+});
+
+describe('withheld capabilities and flags', () => {
+  test('withheld = on in the workspace and left out of the agent list', () => {
+    const metadata = flags('kortix_bot', 'agent_vault', 'agent_payments', 'phone_channel');
+    expect(withheldAgentCapabilities(metadata, ['vault'])).toEqual(['payments', 'phone']);
+    expect([...withheldCapabilityFlags(metadata, ['vault'])].sort()).toEqual(['agent_payments', 'phone_channel']);
+  });
+
+  test('nothing is withheld without a list or with kortix_bot off', () => {
+    expect(withheldAgentCapabilities(flags('kortix_bot', ...ALL_CAPABILITY_FLAGS), null)).toEqual([]);
+    expect(withheldAgentCapabilities(flags(...ALL_CAPABILITY_FLAGS), [])).toEqual([]);
+    expect(withheldCapabilityFlags(flags(...ALL_CAPABILITY_FLAGS), []).size).toBe(0);
+  });
+
+  test('a capability whose workspace flag is off is never listed as withheld', () => {
+    expect(withheldAgentCapabilities(flags('kortix_bot'), [])).toEqual([]);
+  });
+});
+
+describe('capability lookups', () => {
+  test('each capability maps to its workspace flag', () => {
+    expect(AGENT_CAPABILITY_FLAGS).toEqual({
+      vault: 'agent_vault',
+      payments: 'agent_payments',
+      browser: 'platinum_browser',
+      email: 'email_channel',
+      phone: 'phone_channel',
+    });
+  });
+
+  test('services and connector slugs name their capability; the platform connectors need none', () => {
+    expect(capabilityOfService('vault')).toBe('vault');
+    expect(capabilityOfService('browser')).toBe('browser');
+    expect(capabilityOfService('kortix')).toBeNull();
+    expect(capabilityOfService('toolbox')).toBeNull();
+    expect(capabilityOfConnectorSlug('kortix_payments')).toBe('payments');
+    expect(capabilityOfConnectorSlug('kortix-agent-authenticator')).toBe('vault');
+    expect(capabilityOfConnectorSlug('kortix_toolbox')).toBeNull();
+    expect(capabilityOfConnectorSlug('github')).toBeNull();
+  });
+
+  test('storedCapabilityList reads only an array, in canonical order', () => {
+    expect(storedCapabilityList(null)).toBeNull();
+    expect(storedCapabilityList('vault')).toBeNull();
+    expect(storedCapabilityList({ vault: true })).toBeNull();
+    expect(storedCapabilityList(['phone', 'vault', 'x'])).toEqual(['vault', 'phone']);
+  });
+});

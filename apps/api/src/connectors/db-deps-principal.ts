@@ -5,6 +5,7 @@ import { CHANNEL_PLATFORM_IDS } from '@kortix/shared/channel-descriptors';
 import { and, eq, isNull } from 'drizzle-orm';
 import { reconcileStoredSessionAgentGrant } from '../projects/lib/session-token-grant';
 import { canonicalConnectorAlias } from '../projects/lib/session-connector-bindings';
+import { sessionWithheldCapabilities } from './kortix-agent/agent-capabilities-db';
 import {
   type AccountTokenValidationResult,
   findRemintedSessionTokenId,
@@ -224,6 +225,8 @@ export async function resolveTokenPrincipal(
     agentGrant,
     channelConnectorSlugs: lineage.channelSlugs,
     inheritedGrants: lineage.ancestorGrants,
+    // Bots v1: a capability this session's agent is not given (agent_profiles.capabilities).
+    withheldCapabilities: sessionIdentity.sessionId ? await sessionWithheldCapabilities(result.projectId, sessionIdentity.sessionId) : [],
     agentPrincipal: await tokenAgentPrincipalScope({
       projectId: result.projectId,
       tokenId: result.tokenId ?? null,
@@ -296,10 +299,11 @@ export async function rebuildHeldCallPrincipal(held: HeldCallInput): Promise<Hel
       : Promise.resolve(token.agentGrant ?? null),
     sessionConnectorLineage(projectId, sessionId),
   ]);
+  const withheldCapabilities = sessionId ? await sessionWithheldCapabilities(projectId, sessionId) : [];
   const slug = canonicalConnectorAlias(held.connector_slug);
   if (
-    !principalMayUseConnector({ agentGrant: held.agent_grant, channelConnectorSlugs: lineage.channelSlugs, inheritedGrants: lineage.ancestorGrants }, slug) ||
-    !principalMayUseConnector({ agentGrant, channelConnectorSlugs: lineage.channelSlugs, inheritedGrants: lineage.ancestorGrants }, slug)
+    !principalMayUseConnector({ agentGrant: held.agent_grant, channelConnectorSlugs: lineage.channelSlugs, inheritedGrants: lineage.ancestorGrants, withheldCapabilities }, slug) ||
+    !principalMayUseConnector({ agentGrant, channelConnectorSlugs: lineage.channelSlugs, inheritedGrants: lineage.ancestorGrants, withheldCapabilities }, slug)
   ) {
     return { ok: false, reason: 'grant_narrowed' };
   }
@@ -324,6 +328,8 @@ export async function rebuildHeldCallPrincipal(held: HeldCallInput): Promise<Hel
     agentGrant,
     channelConnectorSlugs: lineage.channelSlugs,
     inheritedGrants: lineage.ancestorGrants,
+    // Bots v1: a capability this session's agent is not given (agent_profiles.capabilities).
+    withheldCapabilities,
     agentPrincipal,
     requestedConnectorAccount: held.connection_id,
   };

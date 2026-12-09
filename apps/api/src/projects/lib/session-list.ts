@@ -221,8 +221,13 @@ function sessionListFilterSql(filter: SessionListFilter, viewerId: string): SQL 
   // A Bot's chat is one conversation on the Bot's page, not a list of sessions: its
   // sessions (one per generation, `bot_runs.trigger = 'chat'`) stay out of the
   // top-level list. Opened by id ("View work") they still load.
-  if (filter.parent === 'root' && !filter.spaceId)
+  if (filter.parent === 'root' && !filter.spaceId) {
     conditions.push(sql`not exists (select 1 from kortix.bot_runs as bot_chat_run where bot_chat_run.session_id = ${t.sessionId} and bot_chat_run.trigger = 'chat')`);
+    // The same for a v1 Bot chat (agent-bots/): its current session and every earlier one (`agent_chat_runs.trigger = 'chat'`).
+    // Both tables stay empty while `kortix_bot` is off, so the list is unchanged.
+    conditions.push(sql`not exists (select 1 from kortix.agent_chat_runs as agent_chat_run where agent_chat_run.session_id = ${t.sessionId} and agent_chat_run.trigger = 'chat')`);
+    conditions.push(sql`not exists (select 1 from kortix.agent_chats as agent_chat where agent_chat.current_session_id = ${t.sessionId})`);
+  }
   if (filter.parent && filter.parent !== 'root') conditions.push(eq(t.parentSessionId, filter.parent));
   if (filter.startedBy) conditions.push(startedBySql(filter.startedBy, viewerId));
   if (filter.spaceId) conditions.push(eq(t.spaceId, filter.spaceId));

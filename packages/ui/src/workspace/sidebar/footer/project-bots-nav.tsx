@@ -11,7 +11,7 @@ import { BotNeedsYouBadge, botsNeedingYou } from '../../bots/bot-status';
 
 /**
  * The Bots row of the sidebar without the icon rail (`sidebar_rail` off), with
- * the count of Bots that wait on you. The rail draws its own Bots button, so
+ * the count of items that wait on you across the Bots (`needs_you_count`). The rail draws its own Bots button, so
  * this row is only for the plain sidebar. Shows only with `kortix_bot` on.
  */
 export function ProjectBotsNavItem({ projectId }: { projectId: string }) {

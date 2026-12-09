@@ -1,7 +1,7 @@
 {
   "generatedAt": "static",
-  "count": 2036,
-  "aliases": 810,
+  "count": 2042,
+  "aliases": 813,
   "routes": [
     {
       "method": "GET",
@@ -1534,12 +1534,12 @@
       "path": "/v1/billing/transactions/summary"
     },
     {
-      "method": "GET",
-      "path": "/v1/billing/usage-history"
-    },
-    {
       "method": "POST",
       "path": "/v1/billing/trial"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/billing/usage-history"
     },
     {
       "method": "POST",
@@ -3051,6 +3051,11 @@
     },
     {
       "method": "GET",
+      "path": "/v1/projects/:workspaceId/bot-runs",
+      "aliasOf": "/v1/workspaces/:workspaceId/bot-runs"
+    },
+    {
+      "method": "GET",
       "path": "/v1/projects/:workspaceId/bots",
       "aliasOf": "/v1/workspaces/:workspaceId/bots"
     },
@@ -3138,6 +3143,11 @@
       "method": "PUT",
       "path": "/v1/projects/:workspaceId/bots/:botId/members/:principalType/:principalId",
       "aliasOf": "/v1/workspaces/:workspaceId/bots/:botId/members/:principalType/:principalId"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/projects/:workspaceId/bots/:botId/read",
+      "aliasOf": "/v1/workspaces/:workspaceId/bots/:botId/read"
     },
     {
       "method": "GET",
@@ -4458,6 +4468,11 @@
       "method": "GET",
       "path": "/v1/projects/:workspaceId/model-picker",
       "aliasOf": "/v1/workspaces/:workspaceId/model-picker"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/projects/:workspaceId/needs-you",
+      "aliasOf": "/v1/workspaces/:workspaceId/needs-you"
     },
     {
       "method": "GET",
@@ -6423,6 +6438,10 @@
     },
     {
       "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/bot-runs"
+    },
+    {
+      "method": "GET",
       "path": "/v1/workspaces/:workspaceId/bots"
     },
     {
@@ -6492,6 +6511,10 @@
     {
       "method": "PUT",
       "path": "/v1/workspaces/:workspaceId/bots/:botId/members/:principalType/:principalId"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/workspaces/:workspaceId/bots/:botId/read"
     },
     {
       "method": "GET",
@@ -7988,6 +8011,10 @@
     {
       "method": "GET",
       "path": "/v1/workspaces/:workspaceId/model-picker"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/workspaces/:workspaceId/needs-you"
     },
     {
       "method": "GET",

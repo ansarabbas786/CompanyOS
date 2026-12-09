@@ -1,24 +1,16 @@
 'use client';
 
-import type { Bot } from '@kortix/sdk';
-import { useSessionParticipants } from '@kortix/sdk/react';
 import { useEffect, useState } from 'react';
 
 import { useTranslations } from '../../i18n';
 import { cn } from '../../lib/utils';
-import { AvatarGroup, AvatarGroupCount } from '../../primitives/avatar';
 import { Button } from '../../primitives/button';
 import { Popover, PopoverContent, PopoverTrigger } from '../../primitives/popover';
 import { Progress } from '../../primitives/progress';
 import { STATUS_DOT } from '../../primitives/status';
-import { UserAvatar } from '../../primitives/user-avatar';
 import { ContextRing } from '../../session/composer/context-ring';
 import { formatContextCount } from '../../session/composer/context-usage';
 import { useSessionContextUsage } from '../../session/panel/easy/context-meter';
-import { participantLabel, SessionParticipantStack } from '../../session/participants/session-participants';
-
-/** Faces on the Share button before the rest collapse into a count. */
-const STACK_LIMIT = 3;
 
 /**
  * How full the chat's conversation is, first in the header's controls: the
@@ -81,63 +73,5 @@ export function BotContextMeter() {
         <p className="text-muted-foreground border-t pt-3 text-xs text-pretty">{t('whenFull')}</p>
       </PopoverContent>
     </Popover>
-  );
-}
-
-/**
- * The people in the chat and Share, in the header before the gear. A viewer
- * who may share sees one button: the faces (when more than one person is in
- * the chat) and "Share", which opens the People pane of the settings. Anyone
- * else sees the faces alone, named on hover, and nothing in a one-person chat.
- */
-export function BotPeopleButton({
-  projectId,
-  bot,
-  sessionId,
-  onShare,
-}: {
-  projectId: string;
-  bot: Bot;
-  /** The chat's current session; absent while the chat opens. */
-  sessionId?: string;
-  /** Opens the sharing UI; absent: the viewer may not share. */
-  onShare?: () => void;
-}) {
-  const t = useTranslations('botPage.chatHeader');
-  const participants = useSessionParticipants(projectId, sessionId).data;
-  const multi = !!participants?.multi_user && participants.total > 1;
-
-  if (!onShare) {
-    return <SessionParticipantStack participants={participants} label={multi ? t('peopleLabel', { count: participants.total }) : undefined} />;
-  }
-
-  const shown = multi ? participants.participants.slice(0, STACK_LIMIT) : [];
-  const more = multi ? participants.total - shown.length : 0;
-  const names = shown.map((person) => participantLabel(person)).filter(Boolean).join(', ');
-  return (
-    <Button
-      variant="ghost"
-      size="sm"
-      className="gap-2 px-2"
-      aria-label={multi ? t('shareWithPeople', { names, count: participants.total }) : t('share')}
-      onClick={onShare}
-    >
-      {multi ? (
-        <AvatarGroup aria-hidden className="-space-x-1">
-          {shown.map((person) => (
-            <UserAvatar
-              key={person.user_id}
-              size="xs"
-              name={person.name}
-              email={person.email ?? ''}
-              avatarUrl={person.avatar_url ?? null}
-              colorKey={person.user_id}
-            />
-          ))}
-          {more > 0 ? <AvatarGroupCount className="h-5 w-auto min-w-5 px-1 text-xs tabular-nums">+{more}</AvatarGroupCount> : null}
-        </AvatarGroup>
-      ) : null}
-      {t('share')}
-    </Button>
   );
 }

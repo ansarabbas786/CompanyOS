@@ -1,0 +1,74 @@
+/**
+ * Needs you: store rows as items (pure). The ids, titles and links of one
+ * source, with no read and no access rule (stores.ts reads and filters).
+ */
+import type { SessionAsk } from '../session-asks';
+import { NEEDS_YOU_HREF, NEEDS_YOU_ID, type SourceItem, isoOf, itemDetail, itemTitle } from './map';
+
+/** The paths of a permission ask, when it names more than one (the title names the first). */
+export function patternsText(patterns: unknown): string | null {
+  const list = Array.isArray(patterns) ? patterns.filter((p): p is string => typeof p === 'string' && p !== '*') : [];
+  return list.length > 1 ? list.join(', ') : null;
+}
+
+/** One open session ask as a Needs you item. A connector approval is `call:<execution_id>`, the id Review gives the same call. */
+export function openAskItem(ask: SessionAsk): SourceItem {
+  const base = {
+    session_id: ask.session_id,
+    created_at: isoOf(ask.asked_at),
+    resolved_at: null,
+    href: NEEDS_YOU_HREF.session(ask.surface_session_id),
+  };
+  switch (ask.kind) {
+    case 'question':
+      return { ...base, id: NEEDS_YOU_ID.ask('question', rowIdOf(ask.id)), kind: 'question', title: itemTitle(ask.title, 'The agent asks you a question'), detail: null };
+    case 'permission':
+      return { ...base, id: NEEDS_YOU_ID.ask('permission', rowIdOf(ask.id)), kind: 'permission', title: itemTitle(ask.title, `Run ${ask.permission.tool}`), detail: itemDetail(patternsText(ask.permission.patterns)) };
+    case 'access':
+      return { ...base, id: NEEDS_YOU_ID.ask('access', rowIdOf(ask.id)), kind: 'access', title: itemTitle(ask.title, 'A colleague needs access'), detail: null };
+    case 'approval':
+      return { ...base, id: NEEDS_YOU_ID.call(ask.request_id), kind: 'approval', title: itemTitle(`Approve: ${ask.approval.action}`, 'Approve a connector call'), detail: null, href: NEEDS_YOU_HREF.review(NEEDS_YOU_ID.call(ask.request_id)) };
+  }
+}
+
+/** The row id of a GET /asks id (`<kind>:<row id>`). */
+export function rowIdOf(askId: string): string {
+  return askId.slice(askId.indexOf(':') + 1);
+}
+
+/** The line a question shows: its text, else its header (the GET /asks title rule). */
+export function questionHeadline(questions: unknown): string | null {
+  const first = Array.isArray(questions) ? (questions[0] as { header?: unknown; question?: unknown } | undefined) : undefined;
+  if (typeof first?.question === 'string' && first.question.trim()) return first.question;
+  return typeof first?.header === 'string' ? first.header : null;
+}
+
+/** A Review inbox item (`listInboxItems`, `serializeReviewItem`, the adapters) in the fields Needs you reads. */
+export interface InboxItemFields {
+  review_item_id: string;
+  kind: string;
+  title: string;
+  summary: string;
+  detail: unknown;
+  origin_session_id: string | null;
+  created_at: string;
+  acted_at: string | null;
+}
+
+/** A Review inbox item as a Needs you item. `resolved`: give it `resolved_at` from `acted_at`. */
+export function inboxItem(item: InboxItemFields, resolved: boolean): SourceItem {
+  const inboxId = item.review_item_id;
+  const isCr = inboxId.startsWith('cr:');
+  const isCall = inboxId.startsWith('call:');
+  const description = isCr && item.detail && typeof item.detail === 'object' ? (item.detail as { description?: unknown }).description : null;
+  return {
+    id: isCr || isCall ? inboxId : NEEDS_YOU_ID.review(inboxId),
+    kind: isCr ? 'change_request' : isCall ? 'approval' : 'review',
+    title: itemTitle(item.title, isCr ? 'A change waits for review' : 'An item waits for review'),
+    detail: itemDetail(isCr ? description : item.summary),
+    session_id: item.origin_session_id,
+    created_at: isoOf(item.created_at),
+    resolved_at: resolved && item.acted_at ? isoOf(item.acted_at) : null,
+    href: NEEDS_YOU_HREF.review(inboxId),
+  };
+}

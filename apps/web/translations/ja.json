@@ -29719,5 +29719,166 @@
     "startAction": "無料トライアルを開始",
     "retryAction": "再試行",
     "onboardingFailed": "最初のチャットを開けませんでした。サイドバーから開始してください。"
+  },
+  "bots": {
+    "nav": {
+      "title": "ボット",
+      "you": "あなた: {text}",
+      "unread": "未読",
+      "working": "作業中",
+      "needsYou": "対応待ち",
+      "resolvedToday": "今日解決済み",
+      "kinds": {
+        "question": "質問",
+        "permission": "権限",
+        "approval": "承認",
+        "access": "アクセス申請",
+        "review": "レビュー",
+        "change_request": "変更リクエスト",
+        "goal": "目標"
+      },
+      "sessions": "セッション",
+      "workingFor": "作業中 · {duration}",
+      "minutes": "{minutes}分",
+      "hours": "{hours}時間{minutes}分",
+      "done": "完了",
+      "failed": "失敗",
+      "progress": "{total}件中{done}件",
+      "showAll": "すべて表示 ({count})",
+      "showLess": "表示を減らす"
+    },
+    "home": {
+      "title": "すべてのボット",
+      "tabs": "ボットのグループ",
+      "personal": "個人",
+      "team": "チーム",
+      "createBot": "ボットを作成",
+      "needsYou": "対応待ち",
+      "sessions": "セッション",
+      "emptyPersonalTitle": "個人用ボットはまだありません",
+      "emptyPersonalDescription": "自分だけが使えるボットを作成します。",
+      "emptyTeamTitle": "チームのボットはまだありません",
+      "emptyTeamDescription": "ワークスペースで共有されたボットがここに表示されます。"
+    },
+    "create": {
+      "nameTaken": "別のボットかエージェントがこの名前を使っています。別の名前にしてください。",
+      "personal": "自分のみ",
+      "team": "ワークスペースの全員"
+    },
+    "page": {
+      "needsYou": {
+        "label": "対応待ち",
+        "loadFailed": "「対応待ち」を読み込めませんでした",
+        "empty": "対応待ちはありません",
+        "resolvedToday": "今日解決",
+        "resolved": "解決済み",
+        "kind": {
+          "question": "質問",
+          "permission": "権限",
+          "approval": "承認",
+          "access": "アクセス",
+          "review": "レビュー",
+          "change_request": "変更リクエスト",
+          "goal": "目標"
+        }
+      },
+      "files": {
+        "tab": "ファイル",
+        "label": "ボットのファイル",
+        "off": "{name} のフォルダーはオフです。設定の Drive でオンにしてください。",
+        "loadFailed": "ファイルを読み込めませんでした",
+        "empty": "{name} はまだファイルを保存していません。",
+        "open": "ファイルで開く",
+        "openAll": "{count} 件すべてをファイルで開く"
+      }
+    },
+    "modal": {
+      "saveFailed": "ボットを保存できませんでした",
+      "color": "色",
+      "colorHint": "ピッカーや一覧での色です。",
+      "colorNone": "色なし",
+      "colorCustom": "カスタムカラー",
+      "colors": {
+        "blue": "青",
+        "green": "緑",
+        "yellow": "黄",
+        "orange": "オレンジ",
+        "red": "赤",
+        "purple": "紫"
+      },
+      "model": "モデル",
+      "modelDefault": "ワークスペースの既定",
+      "modelDefaultHint": "ワークスペースの既定に従います",
+      "modelPinned": "このボットに固定",
+      "modelUseDefault": "既定を使う",
+      "builtinNote": "{name} の指示とモデルは Kortix が管理します。",
+      "nav": {
+        "access": "アクセス",
+        "drive": "Drive",
+        "capabilities": "機能",
+        "advanced": "詳細"
+      },
+      "subtitle": {
+        "access": "{name} を使える人。チャットは一人ずつ別です。",
+        "apps": "{name} がすべてのセッションで使えるアプリ。",
+        "drive": "Drive 内の {name} 専用フォルダー。",
+        "capabilities": "{name} がアプリ以外に使えるもの。それぞれワークスペースの設定も必要です。"
+      },
+      "advanced": {
+        "title": "エージェントのすべての設定",
+        "hint": "{name} のスキル、ツール、シークレット、トリガー。",
+        "open": "開く"
+      },
+      "access": {
+        "personalTitle": "自分のみ",
+        "personalHint": "{name} は個人用です。ほかの人は使えません。",
+        "shareWithWorkspace": "ワークスペースと共有",
+        "shareTitle": "{name} をワークスペースと共有しますか？",
+        "shareDescription": "ワークスペースの全員が {name} をそれぞれのチャットで使えます。チームのボットになります。",
+        "share": "共有",
+        "shared": "{name} はチームのボットになりました",
+        "shareFailed": "ボットを共有できませんでした",
+        "teamTitle": "チームのボット",
+        "teamHint": "{name} へのアクセス権がある人は、それぞれのチャットで使えます。",
+        "manage": "アクセスを管理"
+      },
+      "drive": {
+        "folder": "専用フォルダー",
+        "folderHint": "ファイルとメモの場所。セッションからは /drives/agent に見えます。",
+        "pathHint": "Drive 内のフォルダーの場所",
+        "open": "フォルダーを開く",
+        "failed": "フォルダーの設定を変更できませんでした"
+      },
+      "capabilities": {
+        "noneAvailable": "このワークスペースでオンの機能はありません。ワークスペースの設定でオンにしてください。",
+        "failed": "機能を変更できませんでした",
+        "followsWorkspace": "ここでスイッチを変えるまで、ワークスペースの設定に従います。",
+        "vault": {
+          "title": "Vault",
+          "hint": "自分のパスワードとキーを保管して使います。"
+        },
+        "payments": {
+          "title": "支払い",
+          "hint": "共有されたカードで支払います。"
+        },
+        "browser": {
+          "title": "ブラウザー",
+          "hint": "クラウドブラウザーでサインインして作業します。"
+        },
+        "email": {
+          "title": "メール",
+          "hint": "メールを送受信します。"
+        },
+        "phone": {
+          "title": "電話",
+          "hint": "SMS を送り、電話をかけます。"
+        }
+      },
+      "apps": {
+        "readOnly": "ボットのアプリを変更できるのは、エージェントを編集できる人だけです。",
+        "allNote": "後で接続したアプリも {name} でオンになります。",
+        "listNote": "後で接続したアプリは、オンにするまで {name} ではオフのままです。"
+      }
+    }
   }
 }

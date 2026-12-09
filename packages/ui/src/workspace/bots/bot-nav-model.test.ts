@@ -1,0 +1,147 @@
+import type { Bot, BotRun, NeedsYouItem } from '@kortix/sdk';
+import { describe, expect, test } from 'bun:test';
+
+import {
+  botNeedsYouCount,
+  botRowPreview,
+  botsInTab,
+  botsTabOf,
+  elapsedMinutes,
+  groupNeedsYou,
+  groupRunsByBot,
+  needsYouOfBot,
+  needsYouPath,
+  runProgress,
+  runsOfBot,
+} from './bot-nav-model';
+
+const bot = (bot_id: string, extra: Partial<Bot> = {}) =>
+  ({ bot_id, name: bot_id, description: '', open_inbox_count: 0, ...extra }) as Bot;
+
+const item = (id: string, extra: Partial<NeedsYouItem> = {}): NeedsYouItem => ({
+  id,
+  kind: 'question',
+  title: `Item ${id}`,
+  detail: null,
+  agent_name: 'helper',
+  bot_id: 'helper',
+  session_id: 'ses_1',
+  created_at: '2026-12-09T10:00:00.000Z',
+  resolved_at: null,
+  href: '/sessions/ses_1',
+  ...extra,
+});
+
+const run = (session: string, extra: Partial<BotRun> = {}): BotRun => ({
+  run_id: `run-${session}`,
+  bot_id: 'helper',
+  session_id: session,
+  parent_session_id: 'chat',
+  trigger: 'child',
+  requested_by_user_id: null,
+  space_id: null,
+  title: `Task ${session}`,
+  status: 'done',
+  created_at: '2026-12-09T10:00:00.000Z',
+  finished_at: null,
+  steps: [],
+  ...extra,
+});
+
+describe('All bots tabs', () => {
+  test('My Kortix and Personal Bots are Personal; the rest are Team', () => {
+    expect(botsTabOf(bot('mykortix'))).toBe('personal');
+    expect(botsTabOf(bot('kortix-own', { builtin: true }))).toBe('personal');
+    expect(botsTabOf(bot('notes', { personal: true }))).toBe('personal');
+    expect(botsTabOf(bot('support', { personal: false }))).toBe('team');
+    expect(botsTabOf(bot('legacy'))).toBe('team');
+  });
+
+  test('a tab keeps the API order', () => {
+    const list = [bot('mykortix', { builtin: true }), bot('support'), bot('notes', { personal: true })];
+    expect(botsInTab(list, 'personal').map((b) => b.bot_id)).toEqual(['mykortix', 'notes']);
+    expect(botsInTab(list, 'team').map((b) => b.bot_id)).toEqual(['support']);
+  });
+});
+
+describe('Bot row', () => {
+  const you = (text: string) => `You: ${text}`;
+
+  test('the last message, prefixed when the caller wrote it', () => {
+    expect(botRowPreview(bot('a', { last_message: { text: 'Done', at: 'x', from: 'bot' } }), you)).toBe('Done');
+    expect(botRowPreview(bot('a', { last_message: { text: 'Hi', at: 'x', from: 'person' } }), you)).toBe('You: Hi');
+  });
+
+  test('the description when there is no message; null when there is neither', () => {
+    expect(botRowPreview(bot('a', { description: ' Writes notes ', last_message: null }), you)).toBe('Writes notes');
+    expect(botRowPreview(bot('a'), you)).toBeNull();
+  });
+
+  test('the v1 needs-you count wins over the v0 inbox count', () => {
+    expect(botNeedsYouCount(bot('a', { needs_you_count: 2, open_inbox_count: 5 }))).toBe(2);
+    expect(botNeedsYouCount(bot('a', { open_inbox_count: 5 }))).toBe(5);
+  });
+});
+
+describe('Needs you', () => {
+  test('groups by kind in the fixed order and drops empty kinds', () => {
+    const groups = groupNeedsYou([
+      item('1', { kind: 'review' }),
+      item('2', { kind: 'question' }),
+      item('3', { kind: 'review' }),
+      item('4', { kind: 'goal' }),
+    ]);
+    expect(groups.map((g) => [g.kind, g.items.map((i) => i.id)])).toEqual([
+      ['question', ['2']],
+      ['review', ['1', '3']],
+      ['goal', ['4']],
+    ]);
+  });
+
+  test('one Bot keeps only its own items', () => {
+    expect(needsYouOfBot([item('1'), item('2', { bot_id: 'other' }), item('3', { bot_id: null })], 'other')).toHaveLength(1);
+    expect(needsYouOfBot(undefined, 'other')).toEqual([]);
+  });
+
+  test('the path goes under the workspace base, and nothing leaves the app', () => {
+    const base = '/workspaces/ws_1';
+    expect(needsYouPath(base, '/review?item=r1')).toBe('/workspaces/ws_1/review?item=r1');
+    expect(needsYouPath(base, '/workspaces/ws_1/sessions/s')).toBe('/workspaces/ws_1/sessions/s');
+    expect(needsYouPath(base, 'https://example.com')).toBeNull();
+    expect(needsYouPath(base, '//example.com/x')).toBeNull();
+  });
+});
+
+describe('Sessions', () => {
+  test('groups by Bot: running first, then newest; the Bot that moved last on top', () => {
+    const groups = groupRunsByBot([
+      run('a1', { bot_id: 'a', created_at: '2026-12-09T09:00:00Z' }),
+      run('b1', { bot_id: 'b', created_at: '2026-12-09T11:00:00Z' }),
+      run('a2', { bot_id: 'a', created_at: '2026-12-09T10:00:00Z' }),
+      run('a3', { bot_id: 'a', created_at: '2026-12-09T08:00:00Z', status: 'running' }),
+    ]);
+    expect(groups.map((g) => [g.botId, g.runs.map((r) => r.session_id)])).toEqual([
+      ['b', ['b1']],
+      ['a', ['a3', 'a2', 'a1']],
+    ]);
+    expect(runsOfBot(undefined, 'a')).toEqual([]);
+  });
+
+  test('progress counts completed steps; a finished task counts all; no plan is null', () => {
+    const steps = [
+      { title: 'One', status: 'completed' as const },
+      { title: 'Two', status: 'in_progress' as const },
+      { title: 'Three', status: 'pending' as const },
+    ];
+    expect(runProgress(run('x', { status: 'running', steps }))).toEqual({ done: 1, total: 3 });
+    expect(runProgress(run('x', { status: 'done', steps }))).toEqual({ done: 3, total: 3 });
+    expect(runProgress(run('x'))).toBeNull();
+  });
+
+  test('elapsed minutes floor and never go negative', () => {
+    const now = Date.parse('2026-12-09T10:03:59Z');
+    expect(elapsedMinutes('2026-12-09T10:00:00Z', now)).toBe(3);
+    expect(elapsedMinutes('2026-12-09T11:00:00Z', now)).toBe(0);
+    expect(elapsedMinutes('not a date', now)).toBe(0);
+  });
+});
