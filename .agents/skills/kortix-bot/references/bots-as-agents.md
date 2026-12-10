@@ -100,7 +100,7 @@ the SDK surface is published, so v1 changes the source behind them and only adds
 | `POST /bots/:slug/chat` | `ensureAgentChat`: the caller's durable chat with the agent. Rotation rule from v0, pointer note instead of handoff. |
 | `GET /bots/:slug/runs` | The working sessions of the caller's chat with this Bot, with task steps. |
 | `POST /bots/:slug/read` | Marks the chat read (`last_read_at`). |
-| `GET /needs-you` | The unified feed (D12), `?agent=` filter, segments `needs_you` and `resolved_today`. |
+| `GET /needs-you` | The unified feed (D12), `?bot=<slug>` filter, segments `needs_you` and `resolved_today`. |
 | `GET /bot-runs` | The child runs of all the caller's Bot chats, last 30 days (D13). |
 
 v0-only routes (`/members`, `/inbox`, `/channels`, archive) answer from the agent model or `410 bot_route_retired`

@@ -11,8 +11,10 @@
  * belongs to (`bot_id`): the primary agent of the session itself or of the
  * nearest ancestor session that runs one. `?bot=<slug>` keeps one Bot's items.
  *
- * Only items the caller may decide are listed. `resolved_today` lists what was
- * resolved since the start of the caller's day (UTC when no `tz` is given).
+ * Only items the caller may decide are listed. `resolved_today` lists the
+ * items the caller may decide that were resolved since the start of the
+ * caller's day (UTC when no `tz` is given), by anyone: not only the caller's
+ * own decisions.
  */
 import { z } from 'zod';
 
@@ -56,7 +58,7 @@ export type NeedsYouItem = z.infer<typeof NeedsYouItemSchema>;
 export const NeedsYouResponseSchema = z.object({
   /** Open items, newest first, at most `NEEDS_YOU_LIMITS.items_max`. */
   items: z.array(NeedsYouItemSchema),
-  /** Resolved today, newest first, at most `NEEDS_YOU_LIMITS.resolved_max`. */
+  /** Items the caller may decide, resolved today by anyone, newest first, at most `NEEDS_YOU_LIMITS.resolved_max`. */
   resolved_today: z.array(NeedsYouItemSchema),
   /** Open items per Bot slug (items with no Bot are not counted here). */
   by_bot: z.record(z.string(), z.number().int().nonnegative()),

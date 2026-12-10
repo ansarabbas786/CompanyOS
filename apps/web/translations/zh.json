@@ -29967,7 +29967,9 @@
       "failed": "失败",
       "progress": "{done}/{total}",
       "showAll": "显示全部（{count}）",
-      "showLess": "收起"
+      "showLess": "收起",
+      "untitledTask": "未命名任务",
+      "loadFailed": "无法加载"
     },
     "home": {
       "title": "所有机器人",
@@ -29980,7 +29982,9 @@
       "emptyPersonalTitle": "还没有个人机器人",
       "emptyPersonalDescription": "创建一个只有你能使用的机器人。",
       "emptyTeamTitle": "还没有团队机器人",
-      "emptyTeamDescription": "与工作区共享的机器人会显示在这里。"
+      "emptyTeamDescription": "与工作区共享的机器人会显示在这里。",
+      "more": "另外 {count} 项",
+      "activityLoadFailed": "无法加载“需要你”和会话"
     },
     "create": {
       "nameTaken": "已有其他机器人或代理使用此名称。请换一个。",

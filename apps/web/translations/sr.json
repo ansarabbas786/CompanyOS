@@ -29967,7 +29967,9 @@
       "failed": "Није успело",
       "progress": "{done} од {total}",
       "showAll": "Прикажи све ({count})",
-      "showLess": "Прикажи мање"
+      "showLess": "Прикажи мање",
+      "untitledTask": "Задатак без наслова",
+      "loadFailed": "Учитавање није успело"
     },
     "home": {
       "title": "Сви ботови",
@@ -29980,7 +29982,9 @@
       "emptyPersonalTitle": "Још нема личних ботова",
       "emptyPersonalDescription": "Направи бот који само ти можеш да користиш.",
       "emptyTeamTitle": "Још нема тимских ботова",
-      "emptyTeamDescription": "Ботови подељени са радним простором појављују се овде."
+      "emptyTeamDescription": "Ботови подељени са радним простором појављују се овде.",
+      "more": "+{count} још",
+      "activityLoadFailed": "Није могуће учитати „Чека те“ и сесије"
     },
     "create": {
       "nameTaken": "Drugi bot ili agent već ima ovo ime. Izaberi drugo.",

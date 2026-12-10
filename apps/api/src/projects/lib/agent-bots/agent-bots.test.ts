@@ -12,7 +12,7 @@ import { applyBotBlock } from './agent-write';
 import { agentChatBaseKey, newestFailedAttempt } from './chat-key';
 import { agentChatNote, agentChatPointerNote, agentChatVersion } from './chat-note';
 import { botVisibilityOf } from './grants';
-import { DEFAULT_AGENT_PROFILE } from './profiles';
+import { DEFAULT_AGENT_PROFILE, capabilityListToStore } from './profiles';
 import { agentChatStamp } from './session-hooks';
 import { chatTailOf, chatUnread, visibleMessageText, type ChatLogRow } from './last-message';
 import { runTitleFromBrief, serializeAgentChatRun } from './runs';
@@ -87,16 +87,36 @@ describe('agentChatNote', () => {
 });
 
 describe('agentChatVersion', () => {
-  const base = { note: 'note', title: 'Ledger', description: 'books', prompt: 'You keep the books.' };
+  const base = { note: 'note', title: 'Ledger', prompt: 'You keep the books.', model: null as string | null };
   test('stable for the same identity, whitespace at the ends ignored', () => {
     expect(agentChatVersion(base)).toBe(agentChatVersion({ ...base, prompt: '  You keep the books.\n' }));
   });
-  test('any identity change makes a new version', () => {
+  test('any identity change makes a new version, the model pin included', () => {
     const v = agentChatVersion(base);
     expect(agentChatVersion({ ...base, note: 'other' })).not.toBe(v);
     expect(agentChatVersion({ ...base, title: 'Other' })).not.toBe(v);
-    expect(agentChatVersion({ ...base, description: 'other' })).not.toBe(v);
     expect(agentChatVersion({ ...base, prompt: 'other' })).not.toBe(v);
+    expect(agentChatVersion({ ...base, model: 'anthropic/claude-opus' })).not.toBe(v);
+  });
+  test('the description is no part of it: editing it never replaces a chat session', async () => {
+    const bot = { slug: 'ledger', name: 'Ledger', title: null, description: 'books', color: null, model: null, enabled: true, builtin: false, inlinePrompt: 'p', promptFile: null };
+    const before = await agentChatStamp({} as never, null, bot, DEFAULT_AGENT_PROFILE);
+    const after = await agentChatStamp({} as never, null, { ...bot, description: 'ledgers and more' }, DEFAULT_AGENT_PROFILE);
+    expect(after.version).toBe(before.version);
+    expect((await agentChatStamp({} as never, null, { ...bot, model: 'm' }, DEFAULT_AGENT_PROFILE)).version).not.toBe(before.version);
+  });
+});
+
+describe('capabilityListToStore', () => {
+  const vaultOn = { experimental: { agent_vault: true } };
+  test('a stored capability whose workspace flag is off is kept; one whose flag is on follows the input', () => {
+    expect(capabilityListToStore({}, [], ['vault'])).toEqual(['vault']);
+    expect(capabilityListToStore(vaultOn, [], ['vault'])).toEqual([]);
+    expect(capabilityListToStore(vaultOn, ['vault'], ['payments'])).toEqual(['vault', 'payments']);
+  });
+  test('no stored list keeps nothing', () => {
+    expect(capabilityListToStore({}, [], null)).toEqual([]);
+    expect(capabilityListToStore(vaultOn, ['vault'], null)).toEqual(['vault']);
   });
 });
 

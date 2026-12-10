@@ -7,12 +7,13 @@ import { useEffect, useId, useState } from 'react';
 import { useTranslations } from '../../i18n';
 import { uiRoutes } from '../../lib/routes';
 import { cn } from '../../lib/utils';
+import { Button } from '../../primitives/button';
 import { CountBadge } from '../../primitives/count-badge';
 import { StatusDot } from '../../primitives/status';
 import { useOptionalSidebar } from '../../primitives/sidebar';
 import { UiLink as Link } from '../../providers/ui-provider';
 import { elapsedMinutes, groupRunsByBot, runProgress } from './bot-nav-model';
-import { BOT_NAV_LIST, BOT_NAV_ROW, BotColumnHeading } from './bot-needs-you-section';
+import { BOT_NAV_LIST, BOT_NAV_ROW, BotColumnHeading, BotSectionPending } from './bot-needs-you-section';
 import { BotMarkTile } from './bot-status';
 
 /** A group shows this many sessions before "Show all". */
@@ -70,6 +71,8 @@ export function BotRunRow({
   now: number;
   onNavigate?: () => void;
 }) {
+  const t = useTranslations('bots.nav');
+  const title = run.title?.trim();
   return (
     <li>
       <Link
@@ -79,7 +82,9 @@ export function BotRunRow({
         className={cn(BOT_NAV_ROW, 'py-1.5')}
       >
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="text-foreground truncate leading-tight">{run.title}</span>
+          <span className={cn('truncate leading-tight', title ? 'text-foreground' : 'text-muted-foreground')}>
+            {title || t('untitledTask')}
+          </span>
           <BotRunStatusLine run={run} now={now} />
         </span>
       </Link>
@@ -119,14 +124,15 @@ function BotRunGroupBlock({
         ))}
       </ul>
       {runs.length > GROUP_ROWS ? (
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="xs"
           aria-expanded={expanded}
           onClick={() => setExpanded((open) => !open)}
-          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring flex h-7 items-center rounded-md px-2 text-xs outline-none transition-colors duration-fast focus-visible:ring-2"
+          className="text-muted-foreground hover:text-foreground w-fit"
         >
           {expanded ? t('showLess') : t('showAll', { count: runs.length })}
-        </button>
+        </Button>
       ) : null}
     </div>
   );
@@ -135,8 +141,8 @@ function BotRunGroupBlock({
 /**
  * The Bots column's "Sessions": the working sessions of the caller's Bot
  * chats, grouped by Bot (the Bot that moved last on top). Each row opens the
- * normal session page. Hidden while there is none, and while the read loads
- * or fails: the Bot rows above stay the column's point.
+ * normal session page. While the read loads, or after a failed first read,
+ * the heading stays over the spinner or a retry. Hidden while there is none.
  */
 export function BotSessionsSection({ projectId, bots }: { projectId: string; bots: readonly Bot[] }) {
   const t = useTranslations('bots.nav');
@@ -145,6 +151,14 @@ export function BotSessionsSection({ projectId, bots }: { projectId: string; bot
   const runs = useAllBotRuns(projectId);
   const list = runs.data ?? [];
   const now = useMinuteClock(list.some((run) => run.status === 'running'));
+  if (!runs.data && (runs.isLoading || runs.isError)) {
+    return (
+      <section aria-labelledby={headingId} className="flex flex-col">
+        <BotColumnHeading id={headingId} label={t('sessions')} />
+        <BotSectionPending failed={runs.isError} onRetry={() => void runs.refetch()} />
+      </section>
+    );
+  }
   if (list.length === 0) return null;
   const botsById = new Map(bots.map((bot) => [bot.bot_id, bot]));
   const close = () => {

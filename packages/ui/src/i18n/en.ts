@@ -12962,7 +12962,9 @@ const catalog = {
       "failed": "Failed",
       "progress": "{done} of {total}",
       "showAll": "Show all {count}",
-      "showLess": "Show less"
+      "showLess": "Show less",
+      "untitledTask": "Untitled task",
+      "loadFailed": "Could not load"
     },
     "home": {
       "title": "All bots",
@@ -12975,7 +12977,9 @@ const catalog = {
       "emptyPersonalTitle": "No personal bots yet",
       "emptyPersonalDescription": "Create a bot that only you can use.",
       "emptyTeamTitle": "No team bots yet",
-      "emptyTeamDescription": "Bots shared with the workspace show here."
+      "emptyTeamDescription": "Bots shared with the workspace show here.",
+      "more": "+{count} more",
+      "activityLoadFailed": "Could not load Needs you and Sessions"
     },
     "create": {
       "nameTaken": "Another bot or agent already has this name. Pick another.",

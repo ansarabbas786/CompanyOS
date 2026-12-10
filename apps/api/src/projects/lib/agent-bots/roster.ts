@@ -120,30 +120,30 @@ export async function loadBotRoster(project: ConfigStoreProject & { name?: strin
 /**
  * The prompt text of each Bot in `bots`, by slug: the inline prompt, or its
  * `prompt_file` read at the version `manifest` was read at. Files are fetched
- * in one batch. A file that is gone, or a read that fails, reads as `''`
- * (logged). My Kortix's prompt is platform-owned: always `''`.
+ * in one batch. A file that is gone reads as `''`. A read that fails reads as
+ * `null` (logged): the prompt is unknown, not empty, so no caller may stamp,
+ * show or save it as `''`. My Kortix's prompt is platform-owned: always `''`.
  */
 export async function botPrompts(
   project: ConfigStoreProject,
   manifest: ParsedManifest | null,
   bots: readonly BotAgent[],
-): Promise<Map<string, string>> {
-  const prompts = new Map<string, string>();
+): Promise<Map<string, string | null>> {
+  const prompts = new Map<string, string | null>();
   const withFile = bots.filter((bot) => !bot.builtin && bot.promptFile);
-  for (const bot of bots) prompts.set(bot.slug, bot.builtin ? '' : (bot.inlinePrompt ?? ''));
+  // A prompt file stays unknown (null) until it is read or known to be gone.
+  for (const bot of bots) prompts.set(bot.slug, bot.builtin ? '' : bot.promptFile ? null : (bot.inlinePrompt ?? ''));
   if (withFile.length === 0) return prompts;
   try {
     const reader = await configReaderAt(project, manifest?.commit ?? project.defaultBranch, { gitAuth: 'none' });
     await reader.prefetchFiles(withFile.map((bot) => bot.promptFile!));
-    await Promise.all(
-      withFile.map(async (bot) => {
-        try {
-          prompts.set(bot.slug, await reader.readFile(bot.promptFile!));
-        } catch (error) {
-          if (!isRepoFileNotFoundError(error)) throw error;
-        }
-      }),
-    );
+    const results = await Promise.allSettled(withFile.map((bot) => reader.readFile(bot.promptFile!)));
+    results.forEach((result, i) => {
+      const slug = withFile[i]!.slug;
+      if (result.status === 'fulfilled') prompts.set(slug, result.value);
+      else if (isRepoFileNotFoundError(result.reason)) prompts.set(slug, '');
+      else logger.warn('[agent-bots] prompt file not read', { project_id: project.projectId, agent: slug, error: String(result.reason) });
+    });
   } catch (error) {
     logger.warn('[agent-bots] prompt files not read', { project_id: project.projectId, error: error instanceof Error ? error.message : String(error) });
   }

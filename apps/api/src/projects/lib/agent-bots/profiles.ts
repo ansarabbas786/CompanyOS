@@ -5,8 +5,11 @@
  * its capability list. A missing row means the defaults: no owner, Drive
  * folder on, no per-agent capability list (`capabilities` null).
  */
+import { BOT_CAPABILITIES, type BotCapability } from '@kortix/api-contract';
 import { agentProfiles } from '@kortix/db/schema';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { AGENT_CAPABILITY_FLAGS } from '../../../connectors/kortix-agent/agent-capabilities';
+import { resolveFeatureFlag } from '../../../feature-flags/registry';
 import { db } from '../../../shared/db';
 
 export interface AgentProfile {
@@ -91,5 +94,36 @@ export async function insertBotProfile(projectId: string, agentName: string, own
     .onConflictDoUpdate({
       target: [agentProfiles.projectId, agentProfiles.agentName],
       set: { ownerUserId, driveEnabled: true, capabilities: sql`'[]'::jsonb`, updatedAt: new Date() },
+    });
+}
+
+/**
+ * The capability list to store when a person sends `input` (the full list the
+ * Capabilities switches show: capabilities whose workspace flag is on). A
+ * capability of the stored list whose workspace flag is off now is not shown,
+ * so it is kept: `input ∪ (stored ∩ flag off)`, in `BOT_CAPABILITIES` order.
+ * A null stored list (no per-agent list) keeps nothing. Pure.
+ */
+export function capabilityListToStore(metadata: unknown, input: readonly string[], stored: readonly string[] | null): BotCapability[] {
+  const hidden = (stored ?? []).filter((capability) => {
+    const flag = AGENT_CAPABILITY_FLAGS[capability as BotCapability];
+    return flag !== undefined && !resolveFeatureFlag(metadata, flag);
+  });
+  return BOT_CAPABILITIES.filter((capability) => input.includes(capability) || hidden.includes(capability));
+}
+
+/**
+ * Name `ownerUserId` the owner of agent `agentName` when the profile has no
+ * owner (a Team Bot made Personal). Creates the row with the defaults when
+ * none exists. An owner already set is kept.
+ */
+export async function setAgentProfileOwnerIfNone(projectId: string, agentName: string, ownerUserId: string): Promise<void> {
+  await db
+    .insert(agentProfiles)
+    .values({ projectId, agentName, ownerUserId, driveEnabled: true, capabilities: null })
+    .onConflictDoUpdate({
+      target: [agentProfiles.projectId, agentProfiles.agentName],
+      set: { ownerUserId, updatedAt: new Date() },
+      setWhere: isNull(agentProfiles.ownerUserId),
     });
 }

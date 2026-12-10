@@ -107,8 +107,8 @@ export async function serializeAgentChat(chat: ChatRow): Promise<BotChat> {
 export interface AgentChatBot {
   slug: string;
   name: string;
-  /** `agentChatVersion` of the Bot now (chat-note.ts). */
-  version: string;
+  /** `agentChatVersion` of the Bot now (chat-note.ts); null when unknown (a prompt file not read): the session is kept. */
+  version: string | null;
 }
 
 /** Injected in tests; production passes none. */
@@ -128,8 +128,11 @@ export async function ensureAgentChat(project: ProjectRow, userId: string, bot: 
   const chat = await upsertAgentChat(project.projectId, bot.slug, userId);
   const current = chat.currentSessionId;
   const session = await sessionContinues(project.projectId, current);
+  // An unknown version is no evidence of a change: a failed prompt read never replaces the session.
   const promptCurrent =
-    session === 'continues' && current ? (await loadSessionRuntimeContext(current))?.[AGENT_CHAT_VERSION_CONTEXT_KEY] === bot.version : true;
+    session === 'continues' && current && bot.version !== null
+      ? (await loadSessionRuntimeContext(current))?.[AGENT_CHAT_VERSION_CONTEXT_KEY] === bot.version
+      : true;
   const restoreFits =
     session === 'continues' && promptCurrent && current ? await db.transaction((tx) => sessionLogRestoreKeepsModelView(tx, current)) : true;
   // A reply still being written finishes in this session first.

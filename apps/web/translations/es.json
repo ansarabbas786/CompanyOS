@@ -29967,7 +29967,9 @@
       "failed": "Falló",
       "progress": "{done} de {total}",
       "showAll": "Mostrar los {count}",
-      "showLess": "Mostrar menos"
+      "showLess": "Mostrar menos",
+      "untitledTask": "Tarea sin título",
+      "loadFailed": "No se pudo cargar"
     },
     "home": {
       "title": "Todos los bots",
@@ -29980,7 +29982,9 @@
       "emptyPersonalTitle": "Aún no hay bots personales",
       "emptyPersonalDescription": "Crea un bot que solo tú puedes usar.",
       "emptyTeamTitle": "Aún no hay bots de equipo",
-      "emptyTeamDescription": "Aquí aparecen los bots compartidos con el workspace."
+      "emptyTeamDescription": "Aquí aparecen los bots compartidos con el workspace.",
+      "more": "+{count} más",
+      "activityLoadFailed": "No se pudieron cargar Te necesita y Sesiones"
     },
     "create": {
       "nameTaken": "Otro bot o agente ya tiene este nombre. Elige otro.",

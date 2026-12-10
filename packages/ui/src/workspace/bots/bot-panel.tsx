@@ -66,9 +66,9 @@ export function BotPanel({
   const t = useTranslations('botPage.panel');
   const tTabs = useTranslations('botPage');
   const tPage = useTranslations('bots.page');
-  // Files only where the workspace has Drive and the Bot keeps its own folder.
+  // Files only where the workspace has Drive and the Bot keeps its own folder (My Kortix keeps none).
   const drive = useDriveAvailability(projectId);
-  const filesShown = drive.enabled && !!bot.drive_path;
+  const filesShown = drive.enabled && !bot.builtin && !!bot.drive_path;
   const fallback: BotPanelTab = 'work';
   const current: BotPanelTab = BOT_PANEL_TABS.has(tab) && (tab !== 'files' || filesShown) ? tab : fallback;
   const waiting = bot.needs_you_count ?? 0;
@@ -109,7 +109,7 @@ export function BotPanel({
           {/* Small button tabs (the sidebar's secondary tabs) in a bordered row; `px-2.5` on the
               row puts the first label on the panel's content edge, as the header's. */}
           <div className="border-border flex shrink-0 items-center border-b px-2.5 py-2">
-            <TabsList variant="secondary" size="sm" className="w-full justify-start gap-0.5 overflow-x-auto">
+            <TabsList type="secondary" size="sm" className="w-full justify-start gap-0.5 overflow-x-auto">
               <TabsTrigger value="work" className="w-fit flex-none px-2.5">
                 {tTabs('tabs.work')}
               </TabsTrigger>

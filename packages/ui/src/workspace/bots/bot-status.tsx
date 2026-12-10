@@ -13,7 +13,7 @@ import {
 import { cn } from '../../lib/utils';
 import { CountBadge } from '../../primitives/count-badge';
 import { KortixLogo } from '../../primitives/kortix-logo';
-import { STATUS_BG, STATUS_DOT, StatusDot } from '../../primitives/status';
+import { STATUS_BG, STATUS_BORDER, STATUS_DOT, StatusDot } from '../../primitives/status';
 import { botNeedsYouCount, botRowPreview, isMyKortixBot } from './bot-nav-model';
 
 /**
@@ -176,8 +176,9 @@ export function BotStatusDot({ status, className }: { status: Bot['status']; cla
 
 /**
  * The trailing lane of a Bot row: the count of items that wait on the viewer,
- * else an unread dot when the Bot wrote since the viewer last read the chat,
- * else the live dot while one of its sessions works, else nothing.
+ * else an unread dot (filled) when the Bot wrote since the viewer last read
+ * the chat, else the working ring (hollow) while one of its sessions works,
+ * else nothing. Dot and ring differ in shape, not only in hue.
  */
 export function BotRowState({ bot }: { bot: Bot }) {
   const t = useTranslations('bots.nav');
@@ -194,7 +195,7 @@ export function BotRowState({ bot }: { bot: Bot }) {
   if ((bot.working_count ?? 0) > 0 || bot.status === 'working') {
     return (
       <span role="img" aria-label={t('working')} className="flex items-center">
-        <StatusDot tone="success" />
+        <span className={cn('size-2 rounded-full border-[1.5px]', STATUS_BORDER.success)} />
       </span>
     );
   }

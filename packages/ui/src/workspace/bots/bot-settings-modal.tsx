@@ -52,14 +52,18 @@ export function detailsChanges(bot: Pick<Bot, 'name' | 'description'>, draft: { 
 export const BOT_SETTINGS_PANES = ['general', 'access', 'apps', 'drive', 'capabilities', 'advanced'] as const;
 export type BotSettingsPane = (typeof BOT_SETTINGS_PANES)[number];
 
-/** The panes of the built-in My Kortix: its prompt and model belong to the platform, so General only shows them. */
-const BUILTIN_PANES: readonly BotSettingsPane[] = ['general', 'drive', 'capabilities'];
+/**
+ * The panes of the built-in My Kortix: its prompt and model belong to the
+ * platform, so General only shows them. No Drive: it has no folder of its own
+ * (the API sends no `drive_path` for it).
+ */
+const BUILTIN_PANES: readonly BotSettingsPane[] = ['general', 'capabilities'];
 
 /**
  * The panes a viewer may open, in `BOT_SETTINGS_PANES` order. Every pane needs
  * `configure` (the Personal Bot's owner, or a person who may write agents);
  * without it there is none and the page shows no gear. The built-in My Kortix
- * offers General (read only), Drive and Capabilities. Pure.
+ * offers General (read only) and Capabilities. Pure.
  */
 export function botSettingsPanes(bot: Pick<Bot, 'access' | 'builtin'>): BotSettingsPane[] {
   if (!bot.access.configure) return [];
@@ -93,7 +97,7 @@ type Icon = ComponentType<{ className?: string }>;
  * - Advanced: the full agent page in workspace settings.
  *
  * My Kortix (`builtin`): General shows its identity without a field, and only
- * Drive and Capabilities change anything.
+ * Capabilities changes anything.
  */
 export function BotSettingsModal({
   projectId,

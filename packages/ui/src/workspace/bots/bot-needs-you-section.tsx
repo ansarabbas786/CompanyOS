@@ -3,7 +3,6 @@
 import type { Bot, NeedsYouItem, NeedsYouKind } from '@kortix/sdk';
 import { useNeedsYou } from '@kortix/sdk/react';
 import {
-  CaretRightIcon,
   ChatCircleDotsIcon,
   CheckCircleIcon,
   EyeIcon,
@@ -19,10 +18,12 @@ import { useId, useState } from 'react';
 import { useTranslations } from '../../i18n';
 import { uiRoutes } from '../../lib/routes';
 import { cn } from '../../lib/utils';
+import { Button } from '../../primitives/button';
 import { CountBadge } from '../../primitives/count-badge';
+import Loading from '../../primitives/loading';
 import { useOptionalSidebar } from '../../primitives/sidebar';
 import { UiLink as Link } from '../../providers/ui-provider';
-import { groupNeedsYou, needsYouPath } from './bot-nav-model';
+import { needsYouPath, sortNeedsYou } from './bot-nav-model';
 import { BotMarkTile } from './bot-status';
 
 /** The glyph of each kind: the same one on the sidebar row and on the Bot card. */
@@ -74,11 +75,13 @@ export function NeedsYouRow({
   showBot?: boolean;
   onNavigate?: () => void;
 }) {
+  const t = useTranslations('bots.nav');
   const href = needsYouHref(projectId, item);
   const KindIcon = muted ? CheckCircleIcon : NEEDS_YOU_KIND_ICON[item.kind];
   const body = (
     <>
       <KindIcon aria-hidden className="text-muted-foreground" />
+      <span className="sr-only">{t(`kinds.${item.kind}`)}: </span>
       <span className={cn('min-w-0 flex-1 truncate', muted ? 'text-muted-foreground' : 'text-foreground')}>
         {item.title}
       </span>
@@ -111,11 +114,37 @@ export function BotColumnHeading({ id, label, count }: { id: string; label: stri
 }
 
 /**
+ * A column section's body while its read has no answer: the shared spinner
+ * while it loads, else one line and Try again after a failed first read. The
+ * heading above stays, so the section keeps its slot.
+ */
+export function BotSectionPending({ failed, onRetry }: { failed: boolean; onRetry: () => void }) {
+  const t = useTranslations('bots.nav');
+  const tPage = useTranslations('botPage');
+  if (!failed) {
+    return (
+      <div aria-busy className="flex h-8 items-center px-2">
+        <Loading className="size-4" />
+      </div>
+    );
+  }
+  return (
+    <div className="text-muted-foreground flex h-8 items-center gap-2 px-2 text-xs">
+      <span className="truncate">{t('loadFailed')}</span>
+      <Button variant="ghost" size="xs" className="shrink-0" onClick={onRetry}>
+        {tPage('tryAgain')}
+      </Button>
+    </div>
+  );
+}
+
+/**
  * The Bots column's "Needs you N": what waits on the caller across every Bot,
- * grouped by kind under small labels, each row with the asking Bot's mark.
- * Then "Resolved today N", folded; open, it lists what was resolved today in
- * meta ink. The section hides when nothing is open and nothing was resolved
- * today, and while the feed loads or fails (the Bot rows already carry their counts).
+ * one list in kind order (the row's kind glyph tells the kinds apart), each
+ * row with the asking Bot's mark. Then "Resolved today N", folded; open, it
+ * lists what was resolved today in meta ink. While the feed loads, or after a
+ * failed first read, the section keeps its heading over the spinner or a
+ * retry. It hides when nothing is open and nothing was resolved today.
  */
 export function BotNeedsYouSection({ projectId, bots }: { projectId: string; bots: readonly Bot[] }) {
   const t = useTranslations('bots.nav');
@@ -123,8 +152,17 @@ export function BotNeedsYouSection({ projectId, bots }: { projectId: string; bot
   const sidebar = useOptionalSidebar();
   const feed = useNeedsYou(projectId);
   const [resolvedOpen, setResolvedOpen] = useState(false);
-  const items = feed.data?.items ?? [];
-  const resolved = feed.data?.resolved_today ?? [];
+  if (!feed.data) {
+    if (!feed.isLoading && !feed.isError) return null;
+    return (
+      <section aria-labelledby={headingId} className="flex flex-col">
+        <BotColumnHeading id={headingId} label={t('needsYou')} />
+        <BotSectionPending failed={feed.isError} onRetry={() => void feed.refetch()} />
+      </section>
+    );
+  }
+  const items = feed.data.items ?? [];
+  const resolved = feed.data.resolved_today ?? [];
   if (items.length === 0 && resolved.length === 0) return null;
   const botsById = new Map(bots.map((bot) => [bot.bot_id, bot]));
   const close = () => {
@@ -133,34 +171,32 @@ export function BotNeedsYouSection({ projectId, bots }: { projectId: string; bot
   return (
     <section aria-labelledby={headingId} className="flex flex-col">
       <BotColumnHeading id={headingId} label={t('needsYou')} count={items.length} />
-      {groupNeedsYou(items).map((group) => (
-        <div key={group.kind} className="flex flex-col">
-          <p className="text-muted-foreground flex h-7 items-center px-2 text-xs">{t(`kinds.${group.kind}`)}</p>
-          <ul className={BOT_NAV_LIST}>
-            {group.items.map((item) => (
-              <NeedsYouRow
-                key={item.id}
-                projectId={projectId}
-                item={item}
-                bot={item.bot_id ? botsById.get(item.bot_id) : undefined}
-                onNavigate={close}
-              />
-            ))}
-          </ul>
-        </div>
-      ))}
+      {items.length > 0 ? (
+        <ul className={BOT_NAV_LIST}>
+          {sortNeedsYou(items).map((item) => (
+            <NeedsYouRow
+              key={item.id}
+              projectId={projectId}
+              item={item}
+              bot={item.bot_id ? botsById.get(item.bot_id) : undefined}
+              onNavigate={close}
+            />
+          ))}
+        </ul>
+      ) : null}
       {resolved.length > 0 ? (
         <>
-          <button
-            type="button"
+          {/* The badge and `aria-expanded` carry the fold's state: no caret beside a count. */}
+          <Button
+            variant="ghost"
+            size="xs"
             aria-expanded={resolvedOpen}
             onClick={() => setResolvedOpen((open) => !open)}
-            className="text-muted-foreground hover:text-foreground focus-visible:ring-ring flex h-8 items-center gap-1.5 rounded-md px-2 text-xs outline-none transition-colors duration-fast focus-visible:ring-2"
+            className="text-muted-foreground hover:text-foreground w-fit gap-1.5"
           >
             {t('resolvedToday')}
             <CountBadge count={resolved.length} />
-            <CaretRightIcon aria-hidden className={cn('size-3 transition-transform duration-fast', resolvedOpen && 'rotate-90')} />
-          </button>
+          </Button>
           {resolvedOpen ? (
             <ul className={BOT_NAV_LIST}>
               {resolved.map((item) => (

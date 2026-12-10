@@ -13,6 +13,8 @@ import {
   needsYouPath,
   runProgress,
   runsOfBot,
+  sidebarListsBots,
+  sortNeedsYou,
 } from './bot-nav-model';
 
 const bot = (bot_id: string, extra: Partial<Bot> = {}) =>
@@ -55,6 +57,13 @@ describe('All bots tabs', () => {
     expect(botsTabOf(bot('notes', { personal: true }))).toBe('personal');
     expect(botsTabOf(bot('support', { personal: false }))).toBe('team');
     expect(botsTabOf(bot('legacy'))).toBe('team');
+  });
+
+  test('a Personal Bot shared with the workspace is Team; My Kortix stays Personal', () => {
+    expect(botsTabOf(bot('notes', { personal: true, visibility: 'workspace' }))).toBe('team');
+    expect(botsTabOf(bot('notes', { personal: true, visibility: 'private' }))).toBe('personal');
+    expect(botsTabOf(bot('mykortix', { builtin: true, visibility: 'workspace' }))).toBe('personal');
+    expect(botsTabOf(bot('support', { visibility: 'workspace' }))).toBe('team');
   });
 
   test('a tab keeps the API order', () => {
@@ -109,6 +118,28 @@ describe('Needs you', () => {
     expect(needsYouPath(base, '/workspaces/ws_1/sessions/s')).toBe('/workspaces/ws_1/sessions/s');
     expect(needsYouPath(base, 'https://example.com')).toBeNull();
     expect(needsYouPath(base, '//example.com/x')).toBeNull();
+  });
+});
+
+describe('Needs you list', () => {
+  test('one list in kind order, newest first inside a kind', () => {
+    const list = [
+      item('r1', { kind: 'review' }),
+      item('q1', { kind: 'question' }),
+      item('p1', { kind: 'permission' }),
+      item('q2', { kind: 'question' }),
+    ];
+    expect(sortNeedsYou(list).map((i) => i.id)).toEqual(['q1', 'q2', 'p1', 'r1']);
+  });
+});
+
+describe('Bots column host', () => {
+  test('only the icon rail without the agent rail lists the Bots in the sidebar', () => {
+    expect(sidebarListsBots({ sidebarRail: true, agentRail: false, mobile: false })).toBe(true);
+    expect(sidebarListsBots({ sidebarRail: true, agentRail: true, mobile: false })).toBe(false);
+    expect(sidebarListsBots({ sidebarRail: false, agentRail: true, mobile: false })).toBe(false);
+    expect(sidebarListsBots({ sidebarRail: false, agentRail: false, mobile: false })).toBe(false);
+    expect(sidebarListsBots({ sidebarRail: true, agentRail: false, mobile: true })).toBe(false);
   });
 });
 

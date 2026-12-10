@@ -16,8 +16,8 @@ describe('botSettingsPanes', () => {
   test('a configurable Bot gets every pane in order', () => {
     expect(botSettingsPanes({ access: access(true) } as Bot)).toEqual(['general', 'access', 'apps', 'drive', 'capabilities', 'advanced']);
   });
-  test('My Kortix gets General, Drive and Capabilities only', () => {
-    expect(botSettingsPanes({ access: access(true), builtin: true } as Bot)).toEqual(['general', 'drive', 'capabilities']);
+  test('My Kortix gets General and Capabilities only (no Drive folder)', () => {
+    expect(botSettingsPanes({ access: access(true), builtin: true } as Bot)).toEqual(['general', 'capabilities']);
   });
 });
 

@@ -29967,7 +29967,9 @@
       "failed": "Échec",
       "progress": "{done} sur {total}",
       "showAll": "Tout afficher ({count})",
-      "showLess": "Afficher moins"
+      "showLess": "Afficher moins",
+      "untitledTask": "Tâche sans titre",
+      "loadFailed": "Chargement impossible"
     },
     "home": {
       "title": "Tous les bots",
@@ -29980,7 +29982,9 @@
       "emptyPersonalTitle": "Aucun bot personnel",
       "emptyPersonalDescription": "Créez un bot que vous seul pouvez utiliser.",
       "emptyTeamTitle": "Aucun bot d’équipe",
-      "emptyTeamDescription": "Les bots partagés avec le workspace s’affichent ici."
+      "emptyTeamDescription": "Les bots partagés avec le workspace s’affichent ici.",
+      "more": "+{count} de plus",
+      "activityLoadFailed": "Impossible de charger Vous attend et Sessions"
     },
     "create": {
       "nameTaken": "Un autre bot ou agent porte déjà ce nom. Choisissez-en un autre.",

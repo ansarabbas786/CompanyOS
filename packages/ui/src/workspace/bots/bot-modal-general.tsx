@@ -2,7 +2,7 @@
 
 import { modelRefToKey, type Bot } from '@kortix/sdk';
 import { flattenModels, modelKeyToWire, modelProviderMode, useRuntimeProviders, useUpdateBot } from '@kortix/sdk/react';
-import { useMemo } from 'react';
+import { useMemo, type KeyboardEvent } from 'react';
 
 import { useTranslations } from '../../i18n';
 import { cn } from '../../lib/utils';
@@ -48,38 +48,72 @@ export function BotGeneralRows({ projectId, bot }: { projectId: string; bot: Bot
   );
 }
 
-/** None, then the six accents, as one radio group. */
+/**
+ * The next radio of a group for an arrow key (wrapping, RTL-aware), or null
+ * for any other key: Left/Up go back, Right/Down go on, Home and End jump.
+ */
+export function radioStep(key: string, index: number, count: number, rtl = false): number | null {
+  if (count === 0) return null;
+  if (key === 'Home') return 0;
+  if (key === 'End') return count - 1;
+  const back = key === 'ArrowUp' || key === (rtl ? 'ArrowRight' : 'ArrowLeft');
+  const on = key === 'ArrowDown' || key === (rtl ? 'ArrowLeft' : 'ArrowRight');
+  if (!back && !on) return null;
+  return (index + (on ? 1 : -1) + count) % count;
+}
+
+/**
+ * None, then the six accents, as one radio group: one tab stop (the checked
+ * swatch), and the arrow keys move to the next swatch and pick it, as a radio
+ * group does. A custom hex is the checked radio until another one is picked.
+ */
 function BotColorSwatches({ value, onChange }: { value: string | null; onChange: (next: string | null) => void }) {
   const t = useTranslations('bots.modal');
   const current = value?.toLowerCase() ?? null;
   const named = BOT_COLORS.some((color) => color.hex === current);
+  const options: { value: string | null; label: string; className: string }[] = [
+    { value: null, label: t('colorNone'), className: 'bg-muted-foreground' },
+    ...BOT_COLORS.map((color) => ({ value: color.hex, label: t(`colors.${color.name}`), className: color.token })),
+  ];
+  const pick = (next: string | null) => {
+    if (next !== current) onChange(next);
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const radios = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button[role="radio"]')];
+    const index = radios.indexOf(document.activeElement as HTMLButtonElement);
+    if (index < 0) return;
+    const rtl = getComputedStyle(event.currentTarget).direction === 'rtl';
+    const next = radioStep(event.key, index, radios.length, rtl);
+    if (next === null) return;
+    event.preventDefault();
+    radios[next]?.focus();
+    radios[next]?.click();
+  };
   return (
-    <div role="radiogroup" aria-label={t('color')} className="flex items-center gap-1.5">
-      <button
-        type="button"
-        role="radio"
-        aria-checked={!current}
-        aria-label={t('colorNone')}
-        onClick={() => current && onChange(null)}
-        className={cn(SWATCH, 'bg-muted-foreground', !current && SELECTED)}
-      />
-      {BOT_COLORS.map((color) => (
-        <button
-          key={color.hex}
-          type="button"
-          role="radio"
-          aria-checked={current === color.hex}
-          aria-label={t(`colors.${color.name}`)}
-          onClick={() => current !== color.hex && onChange(color.hex)}
-          className={cn(SWATCH, color.token, current === color.hex && SELECTED)}
-        />
-      ))}
+    <div role="radiogroup" aria-label={t('color')} className="flex items-center gap-1.5" onKeyDown={onKeyDown}>
+      {options.map((option) => {
+        const checked = option.value === current;
+        return (
+          <button
+            key={option.value ?? 'none'}
+            type="button"
+            role="radio"
+            aria-checked={checked}
+            aria-label={option.label}
+            tabIndex={checked ? 0 : -1}
+            onClick={() => pick(option.value)}
+            className={cn(SWATCH, option.className, checked && SELECTED)}
+          />
+        );
+      })}
       {/* A hex set elsewhere (the agent page's picker) shows as its own checked swatch, so the row never hides it. */}
       {current && !named ? (
-        <span
+        <button
+          type="button"
           role="radio"
           aria-checked
           aria-label={t('colorCustom')}
+          tabIndex={0}
           style={{ backgroundColor: current }}
           className={cn(SWATCH, 'cursor-default', SELECTED)}
         />
@@ -107,7 +141,7 @@ function BotModelRow({ model, onChange }: { model: string | null; onChange: (nex
             <button
               type="button"
               onClick={() => onChange(null)}
-              className="text-foreground decoration-border hover:decoration-foreground duration-fast underline underline-offset-4 transition-colors"
+              className="text-foreground decoration-border hover:decoration-foreground focus-visible:ring-ring duration-fast rounded-sm underline underline-offset-4 transition-colors outline-none focus-visible:ring-2"
             >
               {t('modelUseDefault')}
             </button>

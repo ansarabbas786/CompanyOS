@@ -29967,7 +29967,9 @@
       "failed": "失敗",
       "progress": "{total}件中{done}件",
       "showAll": "すべて表示 ({count})",
-      "showLess": "表示を減らす"
+      "showLess": "表示を減らす",
+      "untitledTask": "無題のタスク",
+      "loadFailed": "読み込めませんでした"
     },
     "home": {
       "title": "すべてのボット",
@@ -29980,7 +29982,9 @@
       "emptyPersonalTitle": "個人用ボットはまだありません",
       "emptyPersonalDescription": "自分だけが使えるボットを作成します。",
       "emptyTeamTitle": "チームのボットはまだありません",
-      "emptyTeamDescription": "ワークスペースで共有されたボットがここに表示されます。"
+      "emptyTeamDescription": "ワークスペースで共有されたボットがここに表示されます。",
+      "more": "他 {count} 件",
+      "activityLoadFailed": "対応待ちとセッションを読み込めませんでした"
     },
     "create": {
       "nameTaken": "別のボットかエージェントがこの名前を使っています。別の名前にしてください。",

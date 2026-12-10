@@ -23,10 +23,18 @@ import { ExpandableSearch } from '../../primitives/expandable-search';
 import Loading from '../../primitives/loading';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '../../primitives/resizable';
 import { useOptionalSidebar } from '../../primitives/sidebar';
-import { Tabs, TabsList, TabsTrigger } from '../../primitives/tabs';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../primitives/tabs';
 import { UiLink as Link, useUiRouter } from '../../providers/ui-provider';
 import { BotHomeCard } from './bot-home-card';
-import { botMatches, botsInTab, needsYouOfBot, runsOfBot, type BotsTab } from './bot-nav-model';
+import {
+  botMatches,
+  botsInTab,
+  isMyKortixBot,
+  needsYouOfBot,
+  runsOfBot,
+  sidebarListsBots,
+  type BotsTab,
+} from './bot-nav-model';
 import { useMinuteClock } from './bot-sessions-section';
 import { BotRailActions, BotSidebarList } from './bot-sidebar-list';
 import { BotLoadingShell, BotView } from './bot-view';
@@ -53,6 +61,7 @@ export function BotsPage({ projectId, botId = null }: { projectId: string; botId
   const t = useTranslations('botPage');
   const flag = useFeatureFlag(projectId, 'kortix_bot');
   const railFlag = useFeatureFlag(projectId, 'sidebar_rail').enabled;
+  const agentRailFlag = useFeatureFlag(projectId, 'agent_rail').enabled;
   const isMobile = useIsMobile();
   // Archived Bots come too: the API adds only the ones the viewer can configure (and so unarchive).
   const bots = useBots(flag.enabled ? projectId : null, { archived: true });
@@ -119,11 +128,12 @@ export function BotsPage({ projectId, botId = null }: { projectId: string; botId
     );
   }
 
-  // With the rail on a desktop, the sidebar panel is the Bots list (resized by
-  // the sidebar's own edge): no second column here. Without the rail the Bots
+  // With the icon rail on a desktop (and no agent rail), the sidebar panel is
+  // the Bots list (resized by the sidebar's own edge): no second column here.
+  // Otherwise (no rail, or the agent rail, whose panel shows an agent) the Bots
   // column and the chat share one resizable group; the width is saved per
   // browser (`autoSaveId`). Below `md` the chat stands alone, its header links back.
-  if (railFlag || isMobile) {
+  if (isMobile || sidebarListsBots({ sidebarRail: railFlag, agentRail: agentRailFlag, mobile: isMobile })) {
     return (
       <div className="bg-background flex h-svh max-h-svh min-h-0 flex-1 overflow-clip">
         <div className="flex min-w-0 flex-1 flex-col">
@@ -180,11 +190,14 @@ function BotsColumnHeader({ projectId, onCreate }: { projectId: string; onCreate
 /**
  * `/bot` with no Bot open: All bots. The header holds search, View templates
  * and Create Bot (the one filled button). Under it the Personal and Team tabs
- * with their counts: Personal is the caller's own Bots plus My Kortix (each
- * person has their own chat with it), Team is every other Bot they may use.
- * Then one card per Bot with what it holds for the caller (`BotHomeCard`). An
- * empty tab shows the template shortcuts. `live`: false while the flag
- * loads, so no read starts before the flag says yes.
+ * with their counts (`botsTabOf`): Personal is My Kortix (each person has
+ * their own chat with it) plus the caller's Personal Bots not shared with the
+ * workspace; Team is every Bot shared with the workspace and every other Bot
+ * they may use. Then one card per Bot with what it holds for the caller
+ * (`BotHomeCard`). A caller with no Bot of their own sees the template
+ * shortcuts: under the My Kortix card on Personal, under the empty state on an
+ * empty Team. `live`: false while the flag loads, so no read starts before the
+ * flag says yes.
  */
 function BotsHome({
   projectId,
@@ -216,60 +229,79 @@ function BotsHome({
 
   const personal = botsInTab(bots, 'personal');
   const team = botsInTab(bots, 'team');
+  // The caller's own Bots decide the first-Bot shortcuts: My Kortix is always there and does not count.
+  const ownCount = personal.filter((bot) => !isMyKortixBot(bot)).length;
   const needle = query.trim().toLowerCase();
-  const inTab = (tab === 'personal' ? personal : team).filter((bot) => botMatches(bot, needle));
+  // Cards never read an unanswered Needs-you or Sessions read as "nothing here".
+  const activityPending = (!needsYou.data && needsYou.isLoading) || (!runs.data && runs.isLoading);
+  const activityFailed = (!needsYou.data && needsYou.isError) || (!runs.data && runs.isError);
 
-  let body: ReactNode;
-  if (loading) {
-    body = (
-      <div aria-busy className="flex justify-center py-16">
-        <Loading className="size-5" />
-      </div>
-    );
-  } else if (error) {
-    body = (
-      <ErrorState
-        size="sm"
-        className="py-16"
-        title={t('home.loadFailed')}
-        description={t('home.loadFailedDescription')}
-        action={
-          <Button variant="outline" size="sm" onClick={onRetry}>
-            {t('tryAgain')}
-          </Button>
-        }
-      />
-    );
-  } else if ((tab === 'personal' ? personal : team).length === 0) {
-    body = (
-      <div className="flex flex-col items-center gap-6 px-3 pt-4 pb-16">
-        <EmptyState
-          size="sm"
-          media={<EmptyArt icon={RobotIcon} />}
-          title={tab === 'personal' ? tHome('emptyPersonalTitle') : tHome('emptyTeamTitle')}
-          description={tab === 'personal' ? tHome('emptyPersonalDescription') : tHome('emptyTeamDescription')}
+  const grid = (list: Bot[]) => (
+    <div className={cn(GRID_CLASSNAME, 'items-start')}>
+      {list.map((bot) => (
+        <BotHomeCard
+          key={bot.bot_id}
+          projectId={projectId}
+          bot={bot}
+          needsYou={needsYouOfBot(needsYou.data?.items, bot.bot_id)}
+          runs={runsOfBot(runs.data, bot.bot_id)}
+          now={now}
+          activityPending={activityPending}
         />
-        <TemplateShortcuts onPick={onCreate} />
-      </div>
-    );
-  } else if (inTab.length === 0) {
-    body = <CatalogNoMatch query={query} />;
-  } else {
-    body = (
-      <div className={cn(GRID_CLASSNAME, 'items-start')}>
-        {inTab.map((bot) => (
-          <BotHomeCard
-            key={bot.bot_id}
-            projectId={projectId}
-            bot={bot}
-            needsYou={needsYouOfBot(needsYou.data?.items, bot.bot_id)}
-            runs={runsOfBot(runs.data, bot.bot_id)}
-            now={now}
+      ))}
+    </div>
+  );
+
+  const bodyOf = (which: BotsTab): ReactNode => {
+    if (loading) {
+      return (
+        <div aria-busy className="flex justify-center py-16">
+          <Loading className="size-5" />
+        </div>
+      );
+    }
+    if (error) {
+      return (
+        <ErrorState
+          size="sm"
+          className="py-16"
+          title={t('home.loadFailed')}
+          description={t('home.loadFailedDescription')}
+          action={
+            <Button variant="outline" size="sm" onClick={onRetry}>
+              {t('tryAgain')}
+            </Button>
+          }
+        />
+      );
+    }
+    const all = which === 'personal' ? personal : team;
+    const shown = all.filter((bot) => botMatches(bot, needle));
+    if (all.length === 0) {
+      return (
+        <div className="flex flex-col items-center gap-6 px-3 pt-4 pb-16">
+          <EmptyState
+            size="sm"
+            media={<EmptyArt icon={RobotIcon} />}
+            title={which === 'personal' ? tHome('emptyPersonalTitle') : tHome('emptyTeamTitle')}
+            description={which === 'personal' ? tHome('emptyPersonalDescription') : tHome('emptyTeamDescription')}
           />
-        ))}
-      </div>
-    );
-  }
+          <TemplateShortcuts onPick={onCreate} />
+        </div>
+      );
+    }
+    if (shown.length === 0) return <CatalogNoMatch query={query} />;
+    // Personal with only My Kortix: its card, then the shortcuts to a first Bot of their own.
+    if (which === 'personal' && ownCount === 0 && !needle) {
+      return (
+        <div className="flex flex-col gap-6">
+          {grid(shown)}
+          <TemplateShortcuts onPick={onCreate} />
+        </div>
+      );
+    }
+    return grid(shown);
+  };
 
   return (
     <>
@@ -303,7 +335,7 @@ function BotsHome({
           spans the page with the sidebar open or closed. */}
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex min-h-full w-full max-w-7xl flex-col gap-4 px-4 py-6 pb-20 md:px-8">
-          <Tabs value={tab} onValueChange={(value) => setTab(value as BotsTab)}>
+          <Tabs value={tab} onValueChange={(value) => setTab(value as BotsTab)} className="gap-4">
             <TabsList type="secondary" size="sm" aria-label={tHome('tabs')} className="justify-start">
               <TabsTrigger value="personal" className="gap-1.5 text-xs">
                 {tHome('personal')}
@@ -314,15 +346,31 @@ function BotsHome({
                 <CountBadge count={team.length} />
               </TabsTrigger>
             </TabsList>
+            {ready && activityFailed ? (
+              <div className="text-muted-foreground flex items-center gap-2 text-xs">
+                <span>{tHome('activityLoadFailed')}</span>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => {
+                    if (needsYou.isError) void needsYou.refetch();
+                    if (runs.isError) void runs.refetch();
+                  }}
+                >
+                  {t('tryAgain')}
+                </Button>
+              </div>
+            ) : null}
+            <TabsContent value="personal">{bodyOf('personal')}</TabsContent>
+            <TabsContent value="team">{bodyOf('team')}</TabsContent>
           </Tabs>
-          {body}
         </div>
       </div>
     </>
   );
 }
 
-/** Under the first-Bot empty state: a few templates that open "New bot" at its form, already filled in. */
+/** Under the first-Bot empty state, or under My Kortix when the caller has no Bot yet: a few templates that open "New bot" at its form, already filled in. */
 function TemplateShortcuts({ onPick }: { onPick: (templateId: string) => void }) {
   const t = useTranslations('botPage');
   const templates = BOT_TEMPLATE_SHORTCUTS.map(findBotTemplate).filter((tpl): tpl is BotTemplate => tpl !== undefined);

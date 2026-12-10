@@ -29967,7 +29967,9 @@
       "failed": "Fehlgeschlagen",
       "progress": "{done} von {total}",
       "showAll": "Alle {count} anzeigen",
-      "showLess": "Weniger anzeigen"
+      "showLess": "Weniger anzeigen",
+      "untitledTask": "Unbenannte Aufgabe",
+      "loadFailed": "Laden fehlgeschlagen"
     },
     "home": {
       "title": "Alle Bots",
@@ -29980,7 +29982,9 @@
       "emptyPersonalTitle": "Noch keine persönlichen Bots",
       "emptyPersonalDescription": "Erstelle einen Bot, den nur du nutzen kannst.",
       "emptyTeamTitle": "Noch keine Team-Bots",
-      "emptyTeamDescription": "Bots, die mit dem Workspace geteilt sind, erscheinen hier."
+      "emptyTeamDescription": "Bots, die mit dem Workspace geteilt sind, erscheinen hier.",
+      "more": "+{count} weitere",
+      "activityLoadFailed": "„Braucht dich“ und Sitzungen konnten nicht geladen werden"
     },
     "create": {
       "nameTaken": "Ein anderer Bot oder Agent hat diesen Namen schon. Wähle einen anderen.",

@@ -35,17 +35,21 @@ import { agentChatOwnerOfSession } from './runs';
  */
 export const AGENT_CHAT_VERSION_CONTEXT_KEY = BOT_CONTEXT_KEYS.version;
 
-/** The note and the stamp a chat session with `bot` runs on. */
+/**
+ * The note and the stamp a chat session with `bot` runs on. `version` is null
+ * when the prompt could not be read (`botPrompts`): the stamp is unknown, and
+ * an unknown stamp never replaces a chat session.
+ */
 export async function agentChatStamp(
   project: ProjectRow,
   manifest: ParsedManifest | null,
   bot: BotAgent,
   profile: AgentProfile,
-): Promise<{ note: string; version: string }> {
-  const prompt = (await botPrompts(project, manifest, [bot])).get(bot.slug) ?? '';
+): Promise<{ note: string; version: string | null }> {
+  const prompt = (await botPrompts(project, manifest, [bot])).get(bot.slug) ?? null;
   // The note follows the mount policy: My Kortix never mounts /drives/agent (`agentFolderEligible`), whatever its switch.
   const note = agentChatNote({ name: bot.name, driveEnabled: profile.driveEnabled && !bot.builtin });
-  return { note, version: agentChatVersion({ note, title: bot.name, description: bot.description, prompt }) };
+  return { note, version: prompt === null ? null : agentChatVersion({ note, title: bot.name, prompt, model: bot.model }) };
 }
 
 export interface AgentChatSessionContext {
@@ -83,7 +87,7 @@ export async function agentChatSessionContext(project: ProjectRow, chatId: strin
       userId: chat.userId,
       agentName: chat.agentName,
       title: `Chat with ${bot?.name ?? chat.agentName}`,
-      context: { [AGENT_CHAT_NOTE_CONTEXT_KEY]: stamp.note, [AGENT_CHAT_VERSION_CONTEXT_KEY]: stamp.version },
+      context: { [AGENT_CHAT_NOTE_CONTEXT_KEY]: stamp.note, ...(stamp.version === null ? {} : { [AGENT_CHAT_VERSION_CONTEXT_KEY]: stamp.version }) },
     };
   } catch (error) {
     logger.warn('[agent-bots] chat context not built', { chat_id: chatId, error: error instanceof Error ? error.message : String(error) });

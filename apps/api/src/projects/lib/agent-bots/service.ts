@@ -6,12 +6,14 @@
  * `bot_*` tables.
  *
  * The list is built from batched reads: one roster read, one profile query,
- * one grant read, one access check for every slug, one query for the
- * caller's chats with their run counts, one session-log query for the last
- * messages, and one open-ask query.
+ * one grant read, one access check for every slug (the access facts), then
+ * one query for the caller's chats with their run counts, one session-log
+ * query for the last messages, one open-ask query and one batch of prompt
+ * reads (the display facts). A per-Bot action (chat, read, runs, the checks
+ * of an update) reads the access facts only.
  */
 import type { Bot, BotChat, BotCreateInput, BotRun, BotRunStep, BotUpdateInput } from '@kortix/api-contract';
-import { agentChatRuns, agentChats } from '@kortix/db/schema';
+import { agentChatRuns, agentChats, agentProfiles } from '@kortix/db/schema';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { resolveAgentCapabilities } from '../../../connectors/kortix-agent/agent-capabilities';
 import { onAgentDriveSwitch } from '../../../drives/agent-folder';
@@ -26,7 +28,15 @@ import { writeBotBlock } from './agent-write';
 import { ensureAgentChat } from './chat';
 import { botVisibilityOf, grantBotToPerson, grantBotToWorkspace, loadAgentGrants, setBotVisibility, type ObjectGrantPrincipal } from './grants';
 import { chatUnread, loadChatTails, type ChatTail } from './last-message';
-import { insertBotProfile, loadAgentProfiles, profileOf, upsertAgentProfileSwitches, type AgentProfile } from './profiles';
+import {
+  capabilityListToStore,
+  insertBotProfile,
+  loadAgentProfiles,
+  profileOf,
+  setAgentProfileOwnerIfNone,
+  upsertAgentProfileSwitches,
+  type AgentProfile,
+} from './profiles';
 import { botPrompts, loadBotRoster, type BotAgent, type BotRoster } from './roster';
 import { RECENT_RUN_DAYS, loadChildRuns, serializeAgentChatRun, setAgentChatRunPlan } from './runs';
 import { agentChatStamp } from './session-hooks';
@@ -47,16 +57,21 @@ interface ChatFacts {
   sessionsCount: number;
 }
 
-/** What serializing a set of Bots needs, read once for the set. */
-interface BotFacts {
+/** What the caller's rights on a set of Bots need, read once for the set. */
+interface BotAccessFactSet {
   roster: BotRoster;
   profiles: Map<string, AgentProfile>;
   grants: Map<string, ObjectGrantPrincipal[]>;
   mayRun: Set<string>;
+}
+
+/** What serializing a set of Bots needs, read once for the set: the access facts and the display facts. */
+interface BotFacts extends BotAccessFactSet {
   chats: Map<string, ChatFacts>;
   tails: Map<string, ChatTail>;
   needsYou: Map<string, number>;
-  prompts: Map<string, string>;
+  /** Null: the prompt file could not be read (`botPrompts`). */
+  prompts: Map<string, string | null>;
   personalFolder: string;
 }
 
@@ -112,22 +127,32 @@ async function needsYouCounts(projectId: string, actor: BotActor, chats: Readonl
   return byBot ? new Map(Object.entries(byBot)) : loadNeedsYou(projectId, chats);
 }
 
-async function loadBotFacts(project: ProjectRow, actor: BotActor, roster: BotRoster): Promise<BotFacts> {
+async function loadBotAccessFacts(project: ProjectRow, actor: BotActor, roster: BotRoster): Promise<BotAccessFactSet> {
   const slugs = roster.bots.map((bot) => bot.slug);
-  const [profiles, grants, mayRun, chats, personalFolder, prompts] = await Promise.all([
+  const [profiles, grants, mayRun] = await Promise.all([
     loadAgentProfiles(project.projectId, slugs),
     loadAgentGrants(project.projectId),
     filterAccessibleObjects(actorForUser(actor.userId, project.accountId), project.projectId, 'agent', slugs),
+  ]);
+  return { roster, profiles, grants, mayRun: new Set(mayRun) };
+}
+
+async function loadBotDisplayFacts(project: ProjectRow, actor: BotActor, access: BotAccessFactSet): Promise<BotFacts> {
+  const [chats, personalFolder, prompts] = await Promise.all([
     loadChatFacts(project.projectId, actor.userId),
     personalFolderOf(project.projectId, actor.userId),
-    botPrompts(project, roster.manifest, roster.bots),
+    botPrompts(project, access.roster.manifest, access.roster.bots),
   ]);
   const currentSessions = [...chats.values()].map((chat) => chat.currentSessionId).filter((id): id is string => !!id);
   const [tails, needsYou] = await Promise.all([loadChatTails(currentSessions), needsYouCounts(project.projectId, actor, chats)]);
-  return { roster, profiles, grants, mayRun: new Set(mayRun), chats, tails, needsYou, prompts, personalFolder };
+  return { ...access, chats, tails, needsYou, prompts, personalFolder };
 }
 
-function accessOf(bot: BotAgent, actor: BotActor, facts: BotFacts) {
+async function loadBotFacts(project: ProjectRow, actor: BotActor, roster: BotRoster): Promise<BotFacts> {
+  return loadBotDisplayFacts(project, actor, await loadBotAccessFacts(project, actor, roster));
+}
+
+function accessOf(bot: BotAgent, actor: BotActor, facts: BotAccessFactSet) {
   return agentBotAccess(
     { mayRun: facts.mayRun.has(bot.slug), enabled: bot.enabled, builtin: bot.builtin, ownerUserId: profileOf(facts.profiles, bot.slug).ownerUserId },
     actor,
@@ -168,8 +193,9 @@ function serializeBot(project: ProjectRow, bot: BotAgent, actor: BotActor, facts
     needs_you_count: needsYou,
     working_count: working,
     sessions_count: chat?.sessionsCount ?? 0,
-    drive_enabled: profile.driveEnabled,
-    drive_path: `/Agents/${bot.slug}`,
+    // My Kortix never mounts an agent folder (`agentFolderEligible`): no folder, switch off.
+    drive_enabled: bot.builtin ? false : profile.driveEnabled,
+    ...(bot.builtin ? {} : { drive_path: `/Agents/${bot.slug}` }),
     capabilities: resolveAgentCapabilities(project.metadata, profile.capabilities),
     capabilities_limited: profile.capabilities !== null,
     model: bot.model,
@@ -192,19 +218,34 @@ export async function listAgentBots(project: ProjectRow, actor: BotActor, opts: 
     .map((bot) => serializeBot(project, bot, actor, facts));
 }
 
-/** One Bot and its facts; `bot_not_found` when the caller may neither use nor configure it. */
-async function visibleAgentBot(project: ProjectRow, actor: BotActor, botId: string): Promise<{ bot: BotAgent; facts: BotFacts }> {
+/** One Bot and its access facts; `bot_not_found` when the caller may neither use nor configure it. */
+async function visibleAgentBot(project: ProjectRow, actor: BotActor, botId: string): Promise<{ bot: BotAgent; facts: BotAccessFactSet }> {
   const roster = await loadBotRoster(project);
   const bot = roster.bots.find((entry) => entry.slug === botId);
   if (!bot) throw botNotFound();
-  const facts = await loadBotFacts(project, actor, { ...roster, bots: [bot] });
+  const facts = await loadBotAccessFacts(project, actor, { ...roster, bots: [bot] });
   if (!botVisible(accessOf(bot, actor, facts))) throw botNotFound();
   return { bot, facts };
 }
 
 export async function getAgentBot(project: ProjectRow, actor: BotActor, botId: string): Promise<Bot> {
   const { bot, facts } = await visibleAgentBot(project, actor, botId);
-  return serializeBot(project, bot, actor, facts);
+  return serializeBot(project, bot, actor, await loadBotDisplayFacts(project, actor, facts));
+}
+
+/**
+ * Agent slugs a removed agent may have left state under: an `agent_profiles`
+ * row, an `agent_chats` row (chat history, and the `/Agents/<slug>` folder
+ * goes with the slug) or an IAM grant on object `agent`. A new Bot never takes
+ * one: it would inherit that state. One query each (the grant map is memoized).
+ */
+async function leftoverAgentSlugs(projectId: string): Promise<Set<string>> {
+  const [profiles, chats, grants] = await Promise.all([
+    db.selectDistinct({ name: agentProfiles.agentName }).from(agentProfiles).where(eq(agentProfiles.projectId, projectId)),
+    db.selectDistinct({ name: agentChats.agentName }).from(agentChats).where(eq(agentChats.projectId, projectId)),
+    loadAgentGrants(projectId),
+  ]);
+  return new Set([...profiles.map((row) => row.name), ...chats.map((row) => row.name), ...grants.keys()].map((name) => name.toLowerCase()));
 }
 
 /**
@@ -219,11 +260,12 @@ export async function createAgentBot(project: ProjectRow, actor: BotActor, input
   const roster = await loadBotRoster(project);
   // An unknown roster could hide the agent this slug names: never pick a slug, or touch a profile, blind.
   if (roster.readFailed) throw new AgentBotPassthroughError(503, { error: 'The workspace config could not be read. Try again.', code: 'manifest_read' });
-  const slug = botSlugFor(input.agent_name?.trim() || input.name, roster.agentKeys);
+  const taken = new Set([...roster.agentKeys, ...(await leftoverAgentSlugs(project.projectId))]);
+  const slug = botSlugFor(input.agent_name?.trim() || input.name, taken);
   const instructions = input.instructions?.trim() ? input.instructions : DEFAULT_INSTRUCTIONS;
   // The restrictive capability list exists before the agent or its grant does: the agent never runs,
-  // even for a moment, with every workspace capability or with a list left by an earlier agent of the
-  // same name. It fails closed: a create that loses the slug to another Bot (a stale roster) can only
+  // even for a moment, with every workspace capability. The slug avoids every slug an earlier agent left
+  // state under (`leftoverAgentSlugs`). It fails closed: a create that loses the slug to another Bot (a stale roster) can only
   // narrow that Bot to no capabilities, which its owner turns back on; it never widens one.
   await upsertAgentProfileSwitches(project.projectId, slug, { capabilities: [] });
   await writeBotBlock({
@@ -266,6 +308,8 @@ export async function createAgentBot(project: ProjectRow, actor: BotActor, input
 /** Change a Bot. Needs `configure`. My Kortix takes only `drive_enabled` and `capabilities`. */
 export async function updateAgentBot(project: ProjectRow, actor: BotActor, botId: string, input: BotUpdateInput): Promise<Bot> {
   const { bot, facts } = await visibleAgentBot(project, actor, botId);
+  const profile = profileOf(facts.profiles, bot.slug);
+  // Every check runs before the first write.
   if (!accessOf(bot, actor, facts).configure) throw botForbidden('Only the Bot owner or a person who may edit agents changes it.');
   if (bot.builtin) {
     const refused = builtinBotRefusedKey(input as Record<string, unknown>);
@@ -274,33 +318,49 @@ export async function updateAgentBot(project: ProjectRow, actor: BotActor, botId
   if (input.blocked_connectors && input.blocked_connectors.length > 0) {
     throw botInvalid('A Bot uses the connectors its agent is granted; change them on the agent.');
   }
+  const visibilityChange = input.visibility !== undefined && input.visibility !== botVisibilityOf(facts.grants.get(bot.slug)) ? input.visibility : null;
+  if (visibilityChange === 'workspace' && !actor.mayWriteAgents) throw botForbidden('Only a person who may edit agents makes a Bot a Team Bot.');
   const block = {
     title: input.name,
     description: input.description,
-    prompt: input.instructions,
+    prompt: await instructionsToWrite(project, facts.roster, bot, input.instructions),
     model: input.model,
     color: input.color,
   };
   if (Object.values(block).some((value) => value !== undefined)) {
     await writeBotBlock({ project, userId: actor.userId, slug: bot.slug, create: false, block });
   }
-  if (input.visibility !== undefined && input.visibility !== botVisibilityOf(facts.grants.get(bot.slug))) {
-    if (input.visibility === 'workspace' && !actor.mayWriteAgents) throw botForbidden('Only a person who may edit agents makes a Bot a Team Bot.');
+  if (visibilityChange) {
+    const ownerUserId = profile.ownerUserId ?? actor.userId;
     await setBotVisibility({
       accountId: project.accountId,
       projectId: project.projectId,
       slug: bot.slug,
-      visibility: input.visibility,
-      ownerUserId: profileOf(facts.profiles, bot.slug).ownerUserId ?? actor.userId,
+      visibility: visibilityChange,
+      ownerUserId,
       grantedBy: actor.userId,
     });
+    // A Personal Bot always has an owner: the person its grant names.
+    if (visibilityChange === 'private') await setAgentProfileOwnerIfNone(project.projectId, bot.slug, ownerUserId);
   }
-  await upsertAgentProfileSwitches(project.projectId, bot.slug, { driveEnabled: input.drive_enabled, capabilities: input.capabilities });
-  if (input.drive_enabled !== undefined && input.drive_enabled !== profileOf(facts.profiles, bot.slug).driveEnabled) {
+  const capabilities = input.capabilities === undefined ? undefined : capabilityListToStore(project.metadata, input.capabilities, profile.capabilities);
+  await upsertAgentProfileSwitches(project.projectId, bot.slug, { driveEnabled: input.drive_enabled, capabilities });
+  if (input.drive_enabled !== undefined && input.drive_enabled !== profile.driveEnabled) {
     // Running sessions attach or detach /drives/agent now; a failure never fails the update.
     await onAgentDriveSwitch(project.projectId, bot.slug).catch(() => 0);
   }
   return getAgentBot(project, actor, bot.slug);
+}
+
+/**
+ * The prompt an update writes. A prompt file that could not be read was served
+ * as `''` (the Bot's `instructions`), so a blank value sent back then is no
+ * change: it is dropped and the file is kept. Any other value is written.
+ */
+async function instructionsToWrite(project: ProjectRow, roster: BotRoster, bot: BotAgent, instructions: string | undefined): Promise<string | undefined> {
+  if (instructions === undefined || instructions.trim() || !bot.promptFile) return instructions;
+  const current = (await botPrompts(project, roster.manifest, [bot])).get(bot.slug);
+  return current === null ? undefined : instructions;
 }
 
 /** The caller's chat with a Bot, its session created or replaced as needed (chat.ts). */
@@ -315,8 +375,12 @@ export async function openAgentBotChat(project: ProjectRow, actor: BotActor, bot
 
 /** The child runs of the caller's chat with a Bot, newest first. */
 export async function listAgentBotRuns(project: ProjectRow, actor: BotActor, botId: string): Promise<BotRun[]> {
-  const { bot, facts } = await visibleAgentBot(project, actor, botId);
-  const chat = facts.chats.get(bot.slug);
+  const { bot } = await visibleAgentBot(project, actor, botId);
+  const [chat] = await db
+    .select({ chatId: agentChats.chatId })
+    .from(agentChats)
+    .where(and(eq(agentChats.projectId, project.projectId), eq(agentChats.agentName, bot.slug), eq(agentChats.userId, actor.userId)))
+    .limit(1);
   if (!chat) return [];
   return (await loadChildRuns([chat.chatId], { recentOnly: false })).map((row) => serializeAgentChatRun(row, bot.slug));
 }

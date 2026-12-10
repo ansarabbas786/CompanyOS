@@ -5,8 +5,9 @@
  *   one-to-one chat. kortixd adds it to the system prompt after the agent's
  *   own prompt, which it never replaces. At most `AGENT_CHAT_NOTE_MAX` chars.
  * - The chat version (`agentChatVersion`): a stamp of what the chat session
- *   was booted with (the note, and the agent's name, description and prompt).
+ *   was booted with (the note, and the agent's name, prompt and model pin).
  *   A session whose stamp differs runs on an old identity and is replaced.
+ *   The description is not in it: the chat session never sees it.
  * - The pointer note (`agentChatPointerNote`): the one hidden message a new
  *   chat session gets when it replaces an earlier one. It names the earlier
  *   sessions and the command that reads them. No copy of the conversation and
@@ -79,18 +80,20 @@ export function agentChatNote(input: AgentChatNoteInput): string {
 export interface AgentChatVersionInput {
   note: string;
   title: string;
-  description: string;
   prompt: string;
+  /** `agents.<slug>.model`; null: the workspace default. */
+  model: string | null;
 }
 
 /**
  * The stamp of what a chat session runs on: the note revision, the note, and
- * the agent's title, description and prompt. A change to any of them makes
- * the chat's current session stale (`decideBotChatRotation`, `stale_prompt`). Pure.
+ * the agent's title, prompt and model pin. A change to any of them makes the
+ * chat's current session stale (`decideBotChatRotation`, `stale_prompt`; a
+ * session that holds a live turn finishes it first). Pure.
  */
 export function agentChatVersion(input: AgentChatVersionInput): string {
   return createHash('sha256')
-    .update(JSON.stringify([AGENT_CHAT_NOTE_REVISION, input.note, input.title.trim(), input.description.trim(), input.prompt.trim()]))
+    .update(JSON.stringify([AGENT_CHAT_NOTE_REVISION, input.note, input.title.trim(), input.prompt.trim(), input.model?.trim() || null]))
     .digest('hex')
     .slice(0, 16);
 }

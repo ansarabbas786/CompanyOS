@@ -15,16 +15,24 @@ export function isMyKortixBot(bot: Pick<Bot, 'bot_id'> & { builtin?: boolean }):
 export type BotsTab = 'personal' | 'team';
 
 /**
- * The All bots tab of a Bot. Personal: the caller created it, or it is My
- * Kortix (every person has their own one-to-one chat with it). Team: every
- * other Bot the caller may use.
+ * The All bots tab of a Bot. Personal: My Kortix (every person has their own
+ * one-to-one chat with it), and a Bot the caller created as Personal while it
+ * is not shared with the workspace. Team: a Bot shared with the workspace
+ * (`visibility: 'workspace'`, a shared Personal Bot too), and every other Bot
+ * the caller may use.
  */
-export function botsTabOf(bot: Pick<Bot, 'bot_id'> & { builtin?: boolean; personal?: boolean }): BotsTab {
-  return bot.personal === true || isMyKortixBot(bot) ? 'personal' : 'team';
+export function botsTabOf(
+  bot: Pick<Bot, 'bot_id'> & { builtin?: boolean; personal?: boolean; visibility?: Bot['visibility'] },
+): BotsTab {
+  if (isMyKortixBot(bot)) return 'personal';
+  if (bot.visibility === 'workspace') return 'team';
+  return bot.personal === true ? 'personal' : 'team';
 }
 
 /** The Bots of one tab, in the API's order (My Kortix first). */
-export function botsInTab<T extends Pick<Bot, 'bot_id'> & { builtin?: boolean; personal?: boolean }>(
+export function botsInTab<
+  T extends Pick<Bot, 'bot_id'> & { builtin?: boolean; personal?: boolean; visibility?: Bot['visibility'] },
+>(
   bots: readonly T[],
   tab: BotsTab,
 ): T[] {
@@ -52,6 +60,21 @@ export function groupNeedsYou(items: readonly NeedsYouItem[]): NeedsYouGroup[] {
   return NEEDS_YOU_KIND_ORDER.map((kind) => ({ kind, items: items.filter((item) => item.kind === kind) })).filter(
     (group) => group.items.length > 0,
   );
+}
+
+/** One list in `NEEDS_YOU_KIND_ORDER`, newest first inside a kind: the row's kind glyph tells the kinds apart. */
+export function sortNeedsYou(items: readonly NeedsYouItem[]): NeedsYouItem[] {
+  return groupNeedsYou(items).flatMap((group) => group.items);
+}
+
+/**
+ * Whether the sidebar panel lists the Bots on a Bot page: only the icon rail
+ * (`sidebar_rail`) has a Bots panel. The agent rail (`agent_rail`) takes over
+ * the sidebar and shows an agent there, so the Bots page keeps its own column.
+ * On a phone neither rail draws.
+ */
+export function sidebarListsBots(flags: { sidebarRail: boolean; agentRail: boolean; mobile: boolean }): boolean {
+  return !flags.mobile && flags.sidebarRail && !flags.agentRail;
 }
 
 /** One Bot's items, for its card on the All bots page. */

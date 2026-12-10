@@ -12,7 +12,8 @@
  *   profile row names them owner); a member's Team Bot is `403 bot_forbidden`.
  * - PATCH upserts the profile switches; another member cannot reach the Bot.
  * - Chat (the session create faked): two concurrent opens make one session;
- *   B gets a chat of their own; a changed identity rotates with one pointer note.
+ *   B gets a chat of their own; a changed identity rotates with one pointer note;
+ *   an unknown identity (a prompt file not read) keeps the session.
  * - Runs: a child run of the chat lists for the Bot and in `/bot-runs`.
  * - Flag off: `403 feature_disabled`; a retired route: `410 bot_route_retired`.
  */
@@ -206,12 +207,22 @@ describe('create', () => {
     expect(committedManifest()).not.toContain('blocked-desk:');
   });
 
-  test('a new Bot never keeps the capability list left by an earlier agent of the same name', async () => {
+  test('a new Bot never takes the slug of a profile left by an earlier agent of the same name', async () => {
     await db.insert(agentProfiles).values({ projectId: PROJECT, agentName: 'old-desk', ownerUserId: null, driveEnabled: true, capabilities: ['vault'] });
     const res = await req('POST', '/bots', A, { name: 'Old Desk' });
     expect(res.status).toBe(201);
-    const [profile] = await db.select().from(agentProfiles).where(and(eq(agentProfiles.projectId, PROJECT), eq(agentProfiles.agentName, 'old-desk')));
-    expect(profile).toMatchObject({ capabilities: [], ownerUserId: A });
+    expect(res.body.bot_id).toBe('old-desk-2');
+    const [old] = await db.select().from(agentProfiles).where(and(eq(agentProfiles.projectId, PROJECT), eq(agentProfiles.agentName, 'old-desk')));
+    expect(old).toMatchObject({ capabilities: ['vault'], ownerUserId: null });
+    const [created] = await db.select().from(agentProfiles).where(and(eq(agentProfiles.projectId, PROJECT), eq(agentProfiles.agentName, 'old-desk-2')));
+    expect(created).toMatchObject({ capabilities: [], ownerUserId: A });
+  });
+
+  test("a new Bot never takes the slug of an earlier agent's chat or agent grant", async () => {
+    await db.insert(agentChats).values({ projectId: PROJECT, agentName: 'gone-desk', userId: B });
+    expect((await req('POST', '/bots', A, { name: 'Gone Desk' })).body.bot_id).toBe('gone-desk-2');
+    await grantBotToPerson({ accountId: ACCOUNT, projectId: PROJECT, slug: 'granted-desk', userId: B, grantedBy: OWNER });
+    expect((await req('POST', '/bots', A, { name: 'Granted Desk' })).body.bot_id).toBe('granted-desk-2');
   });
 
   test('another member does not see a Personal Bot', async () => {
@@ -239,6 +250,29 @@ describe('update', () => {
     const res = await req('PATCH', '/bots/ledger', A, { description: 'x' });
     expect(res.status).toBe(403);
     expect(res.body).toMatchObject({ code: 'bot_forbidden' });
+  });
+
+  test('a capability the owner cannot see now (its workspace flag is off) survives a capabilities save', async () => {
+    await db.update(agentProfiles).set({ capabilities: ['vault'] }).where(and(eq(agentProfiles.projectId, PROJECT), eq(agentProfiles.agentName, 'notes-keeper')));
+    const res = await req('PATCH', '/bots/notes-keeper', A, { capabilities: [] });
+    expect(res.status).toBe(200);
+    const [profile] = await db.select().from(agentProfiles).where(and(eq(agentProfiles.projectId, PROJECT), eq(agentProfiles.agentName, 'notes-keeper')));
+    expect(profile?.capabilities).toEqual(['vault']);
+  });
+
+  test('a member who may not make a Team Bot changes nothing, the rest of the PATCH included', async () => {
+    const before = committedManifest();
+    const res = await req('PATCH', '/bots/notes-keeper', A, { description: 'Changed.', visibility: 'workspace' });
+    expect(res.status).toBe(403);
+    expect(committedManifest()).toBe(before);
+  });
+
+  test('a Team Bot made Personal by an agent writer gets an owner: that writer', async () => {
+    const res = await req('PATCH', '/bots/team-desk', OWNER, { visibility: 'private' });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ visibility: 'private', owner_user_id: OWNER });
+    const [profile] = await db.select().from(agentProfiles).where(and(eq(agentProfiles.projectId, PROJECT), eq(agentProfiles.agentName, 'team-desk')));
+    expect(profile?.ownerUserId).toBe(OWNER);
   });
 
   test('the owner renames the Bot: the title lands in kortix.yaml', async () => {
@@ -318,6 +352,16 @@ describe('chat', () => {
     expect(JSON.stringify(notes[0]!.payload)).toContain(before.session_id);
     const [oldRun] = await db.select().from(agentChatRuns).where(eq(agentChatRuns.sessionId, before.session_id));
     expect(oldRun?.status).toBe('done');
+  });
+
+  test('an unknown version (a prompt file not read) keeps the session: no rotation, no create', async () => {
+    const project = await projectRow();
+    const [chat] = await db.select().from(agentChats).where(and(eq(agentChats.projectId, PROJECT), eq(agentChats.agentName, 'ledger'), eq(agentChats.userId, A)));
+    const calls = createCalls.length;
+    const kept = await ensureAgentChat(project, A, { ...bot, version: null }, chatDeps);
+    expect(kept.session_id).toBe(chat!.currentSessionId!);
+    expect(kept.generation).toBe(chat!.generation);
+    expect(createCalls.length).toBe(calls);
   });
 
   test('the HTTP route passes a failed create through with its own status and body', async () => {

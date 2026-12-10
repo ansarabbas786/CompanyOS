@@ -97,12 +97,8 @@ export function BotSidebarList({ projectId }: { projectId: string }) {
   const needle = query.trim().toLowerCase();
   const shown = all.filter((bot) => botMatches(bot, needle));
 
-  // The open Bot's chat is on screen: a message that arrives there is read.
-  const openUnread = all.some((bot) => bot.bot_id === openBotId && bot.unread === true);
+  // The open Bot's chat marks itself read while it is visible (`BotView`); a click here marks the clicked Bot.
   const { mutate: markBotRead } = markRead;
-  useEffect(() => {
-    if (openBotId && openUnread) markBotRead(openBotId);
-  }, [openBotId, openUnread, markBotRead]);
 
   let body;
   if (!flag.enabled || bots.isLoading) {
@@ -115,13 +111,9 @@ export function BotSidebarList({ projectId }: { projectId: string }) {
     body = (
       <li className="text-muted-foreground flex items-center gap-2 px-2 py-1.5 text-sm">
         <span className="truncate">{t('sidebar.loadFailed')}</span>
-        <button
-          type="button"
-          onClick={() => void bots.refetch()}
-          className="text-foreground focus-visible:ring-ring shrink-0 rounded-sm outline-none hover:underline focus-visible:ring-2"
-        >
+        <Button variant="ghost" size="xs" className="shrink-0" onClick={() => void bots.refetch()}>
           {t('tryAgain')}
-        </button>
+        </Button>
       </li>
     );
   } else if (all.length === 0) {
