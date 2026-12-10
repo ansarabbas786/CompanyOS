@@ -50,6 +50,8 @@ export interface BotRoster {
   agentKeys: Set<string>;
   /** The manifest the roster was read from; null when none could be read. */
   manifest: ParsedManifest | null;
+  /** True when the read failed (not a workspace without a manifest): the roster is unknown, not empty. */
+  readFailed?: boolean;
 }
 
 type Table = Record<string, unknown>;
@@ -110,7 +112,7 @@ export async function loadBotRoster(project: ConfigStoreProject & { name?: strin
     manifest = await readAccessManifest(project);
   } catch (error) {
     logger.warn('[agent-bots] manifest not read; no Bot listed', { project_id: project.projectId, error: error instanceof Error ? error.message : String(error) });
-    return { bots: [], agentKeys: new Set(), manifest: null };
+    return { bots: [], agentKeys: new Set(), manifest: null, readFailed: true };
   }
   return botRosterOf(manifest, project);
 }

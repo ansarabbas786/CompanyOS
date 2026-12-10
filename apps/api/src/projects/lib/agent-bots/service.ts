@@ -31,7 +31,7 @@ import { botPrompts, loadBotRoster, type BotAgent, type BotRoster } from './rost
 import { RECENT_RUN_DAYS, loadChildRuns, serializeAgentChatRun, setAgentChatRunPlan } from './runs';
 import { agentChatStamp } from './session-hooks';
 import { botSlugFor } from './slug';
-import { AgentBotError, botForbidden, botInvalid, botNotFound, type BotActor } from './types';
+import { AgentBotError, AgentBotPassthroughError, botForbidden, botInvalid, botNotFound, type BotActor } from './types';
 
 /** The instructions of a Bot created with none. */
 const DEFAULT_INSTRUCTIONS = 'You are a helpful colleague. Do the work you are asked to do, and keep the person informed in short messages.';
@@ -217,6 +217,8 @@ export async function createAgentBot(project: ProjectRow, actor: BotActor, input
   const visibility = input.visibility ?? 'private';
   if (visibility === 'workspace' && !actor.mayWriteAgents) throw botForbidden('Only a person who may edit agents creates a Team Bot.');
   const roster = await loadBotRoster(project);
+  // An unknown roster could hide the agent this slug names: never pick a slug, or touch a profile, blind.
+  if (roster.readFailed) throw new AgentBotPassthroughError(503, { error: 'The workspace config could not be read. Try again.', code: 'manifest_read' });
   const slug = botSlugFor(input.agent_name?.trim() || input.name, roster.agentKeys);
   const instructions = input.instructions?.trim() ? input.instructions : DEFAULT_INSTRUCTIONS;
   // The restrictive capability list exists before the agent or its grant does: the agent never runs,
