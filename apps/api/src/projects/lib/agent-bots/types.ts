@@ -21,7 +21,7 @@ export interface BotActor {
   needsYouByBot?: () => Promise<Readonly<Record<string, number>>>;
 }
 
-export type AgentBotErrorCode = 'bot_not_found' | 'bot_forbidden' | 'bot_invalid' | 'bot_exists' | 'bot_route_retired';
+export type AgentBotErrorCode = 'bot_not_found' | 'bot_forbidden' | 'bot_invalid' | 'bot_exists' | 'bot_route_retired' | 'bot_prompt_unreadable';
 
 /** A refusal the routes answer as `{ error, code }` with `status`. */
 export class AgentBotError extends Error {

@@ -12,7 +12,8 @@
  *
  * A Bot the caller can neither use nor configure is `404 bot_not_found`
  * (`botVisible`). My Kortix (`builtin`) is configured only by agent writers,
- * and only its profile switches (`drive_enabled`, `capabilities`).
+ * and only its capability list (`capabilities`): it never mounts a Drive
+ * folder (`agentFolderEligible`), so `drive_enabled` is refused too.
  */
 import type { BotAccess } from '@kortix/api-contract';
 
@@ -44,8 +45,12 @@ export function botVisible(access: BotAccess): boolean {
   return access.use || access.configure;
 }
 
-/** The keys of a Bot change that My Kortix accepts: its prompt, name and model are platform-owned. */
-export const BUILTIN_BOT_EDITABLE = ['drive_enabled', 'capabilities'] as const;
+/**
+ * The keys of a Bot change that My Kortix accepts: its prompt, name and model
+ * are platform-owned, and it has no Drive folder (`drive_enabled` would be
+ * stored and never applied).
+ */
+export const BUILTIN_BOT_EDITABLE = ['capabilities'] as const;
 
 /** The first key of `input` a built-in Bot refuses, or null. */
 export function builtinBotRefusedKey(input: Record<string, unknown>): string | null {

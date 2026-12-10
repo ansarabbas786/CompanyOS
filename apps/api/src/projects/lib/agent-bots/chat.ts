@@ -7,7 +7,8 @@
  * - The first open creates the session, as the caller, with the agent.
  * - A later open returns the same session while it can continue.
  *   `decideBotChatRotation` replaces a session that is gone, failed, runs an
- *   old identity (its `kortix.bot.version` stamp differs), or whose log no
+ *   old identity (its `kortix.bot.version` stamp differs; a session with no
+ *   stamp is kept), or whose log no
  *   longer restores with its model view (`sessionLogRestoreKeepsModelView`).
  *   A session that holds a live turn finishes it first.
  * - The create is keyed `agent-chat:<chat_id>:<generation>` (a new attempt's
@@ -129,10 +130,10 @@ export async function ensureAgentChat(project: ProjectRow, userId: string, bot: 
   const current = chat.currentSessionId;
   const session = await sessionContinues(project.projectId, current);
   // An unknown version is no evidence of a change: a failed prompt read never replaces the session.
-  const promptCurrent =
-    session === 'continues' && current && bot.version !== null
-      ? (await loadSessionRuntimeContext(current))?.[AGENT_CHAT_VERSION_CONTEXT_KEY] === bot.version
-      : true;
+  // Neither is a session with no stamp (created while the prompt could not be read): only a different stamp is.
+  const stamp =
+    session === 'continues' && current && bot.version !== null ? (await loadSessionRuntimeContext(current))?.[AGENT_CHAT_VERSION_CONTEXT_KEY] : undefined;
+  const promptCurrent = stamp === undefined || stamp === null || stamp === bot.version;
   const restoreFits =
     session === 'continues' && promptCurrent && current ? await db.transaction((tx) => sessionLogRestoreKeepsModelView(tx, current)) : true;
   // A reply still being written finishes in this session first.

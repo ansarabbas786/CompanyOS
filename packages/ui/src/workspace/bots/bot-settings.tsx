@@ -25,6 +25,7 @@ export function BotInstructionsField({
   onChange,
   onSave,
   disabled,
+  readOnly,
 }: {
   id: string;
   labelledBy: string;
@@ -32,6 +33,8 @@ export function BotInstructionsField({
   onChange: (value: string) => void;
   onSave: () => void;
   disabled?: boolean;
+  /** Shown, never edited: the field takes focus and selection, and ⌘Enter does nothing. */
+  readOnly?: boolean;
 }) {
   const t = useTranslations('botPage.settings');
   const ref = useRef<AutosizeTextAreaRef>(null);
@@ -70,10 +73,12 @@ export function BotInstructionsField({
           minHeight={INSTRUCTIONS_MIN_HEIGHT}
           maxHeight={INSTRUCTIONS_MAX_HEIGHT}
           disabled={disabled}
+          readOnly={readOnly}
           className="font-normal"
           placeholder={t('instructionsPlaceholder')}
           onKeyDown={(event: KeyboardEvent<HTMLTextAreaElement>) => {
             if (event.nativeEvent.isComposing) return;
+            if (readOnly) return;
             if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
               event.preventDefault();
               onSave();

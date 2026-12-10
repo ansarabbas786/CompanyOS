@@ -102,10 +102,12 @@ export async function insertBotProfile(projectId: string, agentName: string, own
  * Capabilities switches show: capabilities whose workspace flag is on). A
  * capability of the stored list whose workspace flag is off now is not shown,
  * so it is kept: `input ∪ (stored ∩ flag off)`, in `BOT_CAPABILITIES` order.
- * A null stored list (no per-agent list) keeps nothing. Pure.
+ * A null stored list (no per-agent list) allows every capability, so it keeps
+ * every capability whose flag is off: the first save never takes away one the
+ * person could not see. Pure.
  */
 export function capabilityListToStore(metadata: unknown, input: readonly string[], stored: readonly string[] | null): BotCapability[] {
-  const hidden = (stored ?? []).filter((capability) => {
+  const hidden = (stored ?? BOT_CAPABILITIES).filter((capability) => {
     const flag = AGENT_CAPABILITY_FLAGS[capability as BotCapability];
     return flag !== undefined && !resolveFeatureFlag(metadata, flag);
   });

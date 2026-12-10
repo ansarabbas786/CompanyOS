@@ -51,7 +51,10 @@ function useAvailableCapabilities(projectId: string): { available: BotCapability
 /**
  * Capabilities: one switch per capability whose workspace flag is on. Each
  * switch writes the Bot's full list (`useUpdateBot` `capabilities`) and saves
- * at once. While the Bot has no list of its own (`capabilities_limited`
+ * at once. Every switch is disabled while a write is in flight: each write
+ * is a full replacement list, so a second one built before the first settles
+ * could erase it. The next list is built from the Bot as the cache holds it
+ * after that write. While the Bot has no list of its own (`capabilities_limited`
  * false) one line says it follows the workspace settings. With no capability
  * on in the workspace: one muted line.
  */
@@ -60,6 +63,7 @@ export function BotCapabilitiesPane({ projectId, bot }: { projectId: string; bot
   const update = useUpdateBot(projectId);
   const { available, loading } = useAvailableCapabilities(projectId);
   const current = bot.capabilities ?? [];
+  const saving = update.isPending;
 
   if (loading) {
     return (
@@ -79,6 +83,7 @@ export function BotCapabilitiesPane({ projectId, bot }: { projectId: string; bot
               <Switch
                 id={id}
                 checked={current.includes(capability)}
+                disabled={saving}
                 onCheckedChange={(on) =>
                   update.mutate(
                     { botId: bot.bot_id, input: { capabilities: toggleCapability(current, capability, on) } },

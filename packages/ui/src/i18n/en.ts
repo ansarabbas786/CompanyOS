@@ -12523,6 +12523,7 @@ const catalog = {
       "navApps": "Apps",
       "navMemory": "Memory",
       "instructions": "Instructions",
+      "instructionsUnavailable": "The instructions file could not be read. Try again later.",
       "editName": "Rename",
       "editDescription": "Edit description",
       "addDescription": "Add a description",

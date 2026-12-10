@@ -18,8 +18,8 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import { logger } from '../lib/logger';
 import { db } from '../shared/db';
 import { projectPrimaryAgents } from './agent-drives';
-import { FOLDER_MARKER, agentFolder, agentFolderEligible, agentFolderGrants, agentFolderOwner, isAgentFolder } from './folders';
-import { type DriveVolume, writeVolumeFile } from './volumes';
+import { AGENTS_DIR, FOLDER_MARKER, agentFolder, agentFolderEligible, agentFolderGrants, agentFolderOwner, isAgentFolder } from './folders';
+import { DriveStorageError, type DriveVolume, driveStorageAvailable, listVolumeFiles, writeVolumeFile } from './volumes';
 
 /** The same bound as the Bot v0 spawn-chain walk (projects/lib/bots/memory.ts `sessionBot`). */
 const MAX_CHAIN_DEPTH = 20;
@@ -176,4 +176,24 @@ export async function onAgentDriveSwitch(projectId: string, agentName: string): 
   const pending = await enforceProjectMounts(drive);
   logger.info('[drives] agent folder switch followed', { projectId, agentName, pending });
   return pending;
+}
+
+/**
+ * The names of the agent folders on the project's Drive (`/Agents/<name>`),
+ * lowercase: one non-recursive listing of `/Agents` (the shared folder-listing
+ * memo, up to 10 s old). Read only. No Drive, no volume yet, no storage
+ * configured, or no `/Agents` folder: none. Throws on any other storage error.
+ */
+export async function agentFolderNamesOnDrive(projectId: string): Promise<Set<string>> {
+  if (!driveStorageAvailable()) return new Set();
+  const { findProjectDrive, readDriveVolume } = await import('./service');
+  const drive = await findProjectDrive(projectId);
+  if (!drive) return new Set();
+  try {
+    const entries = await readDriveVolume(drive, (volume) => listVolumeFiles(volume, AGENTS_DIR, false), () => []);
+    return new Set(entries.filter((entry) => entry.type === 'dir').map((entry) => entry.path.slice(entry.path.lastIndexOf('/') + 1).toLowerCase()));
+  } catch (err) {
+    if (err instanceof DriveStorageError && err.status === 404) return new Set();
+    throw err;
+  }
 }

@@ -130,8 +130,10 @@ export function BotSettingsModal({
     setOpenedFor([open, bot.bot_id]);
     setDraft(null);
   }
-  const instructions = draft?.botId === bot.bot_id ? draft.value : bot.instructions;
-  const dirty = !builtin && instructions !== bot.instructions;
+  // The API could not read the agent's prompt file: the field shows what it has, read-only, and never sends instructions.
+  const instructionsUnavailable = bot.instructions_unavailable === true;
+  const instructions = draft?.botId === bot.bot_id && !instructionsUnavailable ? draft.value : bot.instructions;
+  const dirty = !builtin && !instructionsUnavailable && instructions !== bot.instructions;
   const saving = update.isPending;
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   // An inline field (name, description) is open: Escape cancels it, not the dialog.
@@ -248,7 +250,11 @@ export function BotSettingsModal({
                             onChange={(value) => setDraft({ botId: bot.bot_id, value })}
                             onSave={save}
                             disabled={saving}
+                            readOnly={instructionsUnavailable}
                           />
+                          {instructionsUnavailable ? (
+                            <p className="text-muted-foreground text-xs text-pretty">{t('instructionsUnavailable')}</p>
+                          ) : null}
                         </section>
                       </>
                     )}

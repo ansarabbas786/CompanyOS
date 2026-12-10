@@ -29517,6 +29517,7 @@
       "navApps": "Apps",
       "navMemory": "Gedächtnis",
       "instructions": "Anweisungen",
+      "instructionsUnavailable": "Die Anweisungsdatei konnte nicht gelesen werden. Versuche es später erneut.",
       "editName": "Umbenennen",
       "editDescription": "Beschreibung bearbeiten",
       "addDescription": "Beschreibung hinzufügen",

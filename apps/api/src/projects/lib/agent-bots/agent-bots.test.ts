@@ -114,9 +114,10 @@ describe('capabilityListToStore', () => {
     expect(capabilityListToStore(vaultOn, [], ['vault'])).toEqual([]);
     expect(capabilityListToStore(vaultOn, ['vault'], ['payments'])).toEqual(['vault', 'payments']);
   });
-  test('no stored list keeps nothing', () => {
-    expect(capabilityListToStore({}, [], null)).toEqual([]);
-    expect(capabilityListToStore(vaultOn, ['vault'], null)).toEqual(['vault']);
+  test('no stored list allows every capability: the first save keeps each one whose workspace flag is off', () => {
+    expect(capabilityListToStore({}, [], null)).toEqual(['vault', 'payments', 'browser']);
+    expect(capabilityListToStore(vaultOn, [], null)).toEqual(['payments', 'browser']);
+    expect(capabilityListToStore(vaultOn, ['vault'], null)).toEqual(['vault', 'payments', 'browser']);
   });
 });
 
@@ -169,9 +170,10 @@ describe('agentBotAccess', () => {
     expect(botVisible({ use: false, configure: true, share: true })).toBe(true);
   });
 
-  test('My Kortix takes only drive_enabled and capabilities', () => {
-    expect(builtinBotRefusedKey({ drive_enabled: false, capabilities: [] })).toBeNull();
-    expect(builtinBotRefusedKey({ drive_enabled: false, name: 'x' })).toBe('name');
+  test('My Kortix takes only capabilities: it has no Drive folder, so drive_enabled is refused', () => {
+    expect(builtinBotRefusedKey({ capabilities: [] })).toBeNull();
+    expect(builtinBotRefusedKey({ drive_enabled: false, capabilities: [] })).toBe('drive_enabled');
+    expect(builtinBotRefusedKey({ capabilities: [], name: 'x' })).toBe('name');
     expect(builtinBotRefusedKey({ instructions: undefined })).toBeNull();
   });
 });

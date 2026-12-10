@@ -29517,6 +29517,7 @@
       "navApps": "Apps",
       "navMemory": "Memória",
       "instructions": "Instruções",
+      "instructionsUnavailable": "Não foi possível ler o arquivo de instruções. Tente novamente mais tarde.",
       "editName": "Renomear",
       "editDescription": "Editar descrição",
       "addDescription": "Adicionar uma descrição",

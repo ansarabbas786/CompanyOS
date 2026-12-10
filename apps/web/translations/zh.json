@@ -29517,6 +29517,7 @@
       "navApps": "应用",
       "navMemory": "记忆",
       "instructions": "指令",
+      "instructionsUnavailable": "无法读取说明文件。请稍后重试。",
       "editName": "重命名",
       "editDescription": "编辑描述",
       "addDescription": "添加描述",

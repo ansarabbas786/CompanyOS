@@ -13,7 +13,7 @@ import {
 import { cn } from '../../lib/utils';
 import { CountBadge } from '../../primitives/count-badge';
 import { KortixLogo } from '../../primitives/kortix-logo';
-import { STATUS_BG, STATUS_BORDER, STATUS_DOT, StatusDot } from '../../primitives/status';
+import { STATUS_BG, STATUS_DOT, StatusDot } from '../../primitives/status';
 import { botNeedsYouCount, botRowPreview, isMyKortixBot } from './bot-nav-model';
 
 /**
@@ -195,7 +195,7 @@ export function BotRowState({ bot }: { bot: Bot }) {
   if ((bot.working_count ?? 0) > 0 || bot.status === 'working') {
     return (
       <span role="img" aria-label={t('working')} className="flex items-center">
-        <span className={cn('size-2 rounded-full border-[1.5px]', STATUS_BORDER.success)} />
+        <StatusDot tone="success" hollow />
       </span>
     );
   }

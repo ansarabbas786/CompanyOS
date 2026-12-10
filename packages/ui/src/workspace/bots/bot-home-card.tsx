@@ -65,7 +65,9 @@ function CardSection({
  * moved (one link to the chat), then what it holds for the caller: "Needs
  * you N" and "Sessions N", three rows each, every row a link of its own, and
  * "+N more" to the Bot's page past three. A Bot with neither shows its
- * description instead; while those reads load, the spinner.
+ * description instead; while those reads load, the spinner. When one of
+ * them failed (`activityFailed`) the card shows neither: it cannot say the
+ * Bot is quiet, and the page's banner offers the retry.
  */
 export function BotHomeCard({
   projectId,
@@ -74,6 +76,7 @@ export function BotHomeCard({
   runs,
   now,
   activityPending = false,
+  activityFailed = false,
 }: {
   projectId: string;
   bot: Bot;
@@ -82,6 +85,8 @@ export function BotHomeCard({
   now: number;
   /** The Needs-you or Sessions read has no answer yet: the card shows the spinner, never "nothing here". */
   activityPending?: boolean;
+  /** The Needs-you or Sessions read failed with no answer: the card never reads as quiet. */
+  activityFailed?: boolean;
 }) {
   const t = useTranslations('bots.home');
   const locale = useLocale();
@@ -91,7 +96,7 @@ export function BotHomeCard({
   if (!href) return null;
   const description = bot.description?.trim();
   const lastAt = bot.last_message?.at ?? null;
-  const quiet = !activityPending && needsYou.length === 0 && runs.length === 0;
+  const quiet = !activityPending && !activityFailed && needsYou.length === 0 && runs.length === 0;
   return (
     <article className="bg-card border-border flex min-w-0 flex-col gap-2 rounded-md border p-2">
       <Link

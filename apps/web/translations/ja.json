@@ -29517,6 +29517,7 @@
       "navApps": "アプリ",
       "navMemory": "メモリ",
       "instructions": "指示",
+      "instructionsUnavailable": "指示ファイルを読み込めませんでした。しばらくしてからもう一度お試しください。",
       "editName": "名前を変更",
       "editDescription": "説明を編集",
       "addDescription": "説明を追加",

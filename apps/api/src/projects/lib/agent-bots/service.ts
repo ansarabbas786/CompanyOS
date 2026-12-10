@@ -16,7 +16,7 @@ import type { Bot, BotChat, BotCreateInput, BotRun, BotRunStep, BotUpdateInput }
 import { agentChatRuns, agentChats, agentProfiles } from '@kortix/db/schema';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { resolveAgentCapabilities } from '../../../connectors/kortix-agent/agent-capabilities';
-import { onAgentDriveSwitch } from '../../../drives/agent-folder';
+import { agentFolderNamesOnDrive, onAgentDriveSwitch } from '../../../drives/agent-folder';
 import { actorForUser } from '../../../iam/actor';
 import { filterAccessibleObjects } from '../../../iam/authorize';
 import { db } from '../../../shared/db';
@@ -173,6 +173,8 @@ function serializeBot(project: ProjectRow, bot: BotAgent, actor: BotActor, facts
     name: bot.name,
     description: bot.description,
     instructions: facts.prompts.get(bot.slug) ?? '',
+    // The prompt file could not be read: `instructions` is a blank stand-in, and a save of it is refused.
+    instructions_unavailable: facts.prompts.get(bot.slug) === null,
     agent_name: bot.slug,
     owner_user_id: profile.ownerUserId ?? '',
     visibility: botVisibilityOf(facts.grants.get(bot.slug)),
@@ -238,14 +240,36 @@ export async function getAgentBot(project: ProjectRow, actor: BotActor, botId: s
  * row, an `agent_chats` row (chat history, and the `/Agents/<slug>` folder
  * goes with the slug) or an IAM grant on object `agent`. A new Bot never takes
  * one: it would inherit that state. One query each (the grant map is memoized).
+ *
+ * One profile row is no state: the restrictive row a failed create leaves
+ * (no owner, capabilities `[]`, Drive on) when no chat row and no grant names
+ * the slug. It grants nothing, and the next create of that name rewrites it,
+ * so a retry gets the same slug.
  */
 async function leftoverAgentSlugs(projectId: string): Promise<Set<string>> {
   const [profiles, chats, grants] = await Promise.all([
-    db.selectDistinct({ name: agentProfiles.agentName }).from(agentProfiles).where(eq(agentProfiles.projectId, projectId)),
+    db
+      .select({ name: agentProfiles.agentName, ownerUserId: agentProfiles.ownerUserId, driveEnabled: agentProfiles.driveEnabled, capabilities: agentProfiles.capabilities })
+      .from(agentProfiles)
+      .where(eq(agentProfiles.projectId, projectId)),
     db.selectDistinct({ name: agentChats.agentName }).from(agentChats).where(eq(agentChats.projectId, projectId)),
     loadAgentGrants(projectId),
   ]);
-  return new Set([...profiles.map((row) => row.name), ...chats.map((row) => row.name), ...grants.keys()].map((name) => name.toLowerCase()));
+  const chatNames = new Set(chats.map((row) => row.name));
+  const failedCreate = (row: (typeof profiles)[number]) =>
+    row.ownerUserId === null &&
+    row.driveEnabled &&
+    Array.isArray(row.capabilities) &&
+    row.capabilities.length === 0 &&
+    !chatNames.has(row.name) &&
+    !grants.has(row.name);
+  const profileNames = profiles.filter((row) => !failedCreate(row)).map((row) => row.name);
+  return new Set([...profileNames, ...chatNames, ...grants.keys()].map((name) => name.toLowerCase()));
+}
+
+/** The Drive listing failed: never pick a slug blind (the folder it names may hold another agent's files). */
+function driveUnread(): never {
+  throw new AgentBotPassthroughError(503, { error: 'The workspace Drive could not be read. Try again.', code: 'drive_read' });
 }
 
 /**
@@ -260,7 +284,9 @@ export async function createAgentBot(project: ProjectRow, actor: BotActor, input
   const roster = await loadBotRoster(project);
   // An unknown roster could hide the agent this slug names: never pick a slug, or touch a profile, blind.
   if (roster.readFailed) throw new AgentBotPassthroughError(503, { error: 'The workspace config could not be read. Try again.', code: 'manifest_read' });
-  const taken = new Set([...roster.agentKeys, ...(await leftoverAgentSlugs(project.projectId))]);
+  const [leftover, folders] = await Promise.all([leftoverAgentSlugs(project.projectId), agentFolderNamesOnDrive(project.projectId).catch(driveUnread)]);
+  // An `/Agents/<slug>` folder a removed agent left on the Drive: a new Bot never mounts another agent's files.
+  const taken = new Set([...roster.agentKeys, ...leftover, ...folders]);
   const slug = botSlugFor(input.agent_name?.trim() || input.name, taken);
   const instructions = input.instructions?.trim() ? input.instructions : DEFAULT_INSTRUCTIONS;
   // The restrictive capability list exists before the agent or its grant does: the agent never runs,
@@ -305,7 +331,7 @@ export async function createAgentBot(project: ProjectRow, actor: BotActor, input
   }
 }
 
-/** Change a Bot. Needs `configure`. My Kortix takes only `drive_enabled` and `capabilities`. */
+/** Change a Bot. Needs `configure`. My Kortix takes only `capabilities`. */
 export async function updateAgentBot(project: ProjectRow, actor: BotActor, botId: string, input: BotUpdateInput): Promise<Bot> {
   const { bot, facts } = await visibleAgentBot(project, actor, botId);
   const profile = profileOf(facts.profiles, bot.slug);
@@ -353,14 +379,18 @@ export async function updateAgentBot(project: ProjectRow, actor: BotActor, botId
 }
 
 /**
- * The prompt an update writes. A prompt file that could not be read was served
- * as `''` (the Bot's `instructions`), so a blank value sent back then is no
- * change: it is dropped and the file is kept. Any other value is written.
+ * The prompt an update writes. A prompt file that cannot be read now was served
+ * as a blank stand-in (`instructions_unavailable: true`), so no write of it is
+ * taken: `409 bot_prompt_unreadable`, nothing written, the file kept. Any other
+ * value is written.
  */
 async function instructionsToWrite(project: ProjectRow, roster: BotRoster, bot: BotAgent, instructions: string | undefined): Promise<string | undefined> {
-  if (instructions === undefined || instructions.trim() || !bot.promptFile) return instructions;
+  if (instructions === undefined || !bot.promptFile) return instructions;
   const current = (await botPrompts(project, roster.manifest, [bot])).get(bot.slug);
-  return current === null ? undefined : instructions;
+  if (current === null) {
+    throw new AgentBotError(409, 'bot_prompt_unreadable', "The Bot's instructions could not be read, so they were not changed. Try again.");
+  }
+  return instructions;
 }
 
 /** The caller's chat with a Bot, its session created or replaced as needed (chat.ts). */

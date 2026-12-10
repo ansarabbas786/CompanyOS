@@ -65,6 +65,12 @@ export interface Bot {
   description: string;
   /** Standing instructions a person wrote. The Bot's learned memory lives in Drive (`memory_paths`). */
   instructions: string;
+  /**
+   * v1: true only when the Bot's prompt file could not be read. `instructions`
+   * is then a blank stand-in, and an update that sets `instructions` answers
+   * `409 bot_prompt_unreadable`. Absent or false: `instructions` is the prompt.
+   */
+  instructions_unavailable?: boolean;
   /** The Agent this Bot runs on; null = the project default agent. */
   agent_name: string | null;
   owner_user_id: string;

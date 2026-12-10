@@ -24,13 +24,13 @@ import Loading from '../../primitives/loading';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '../../primitives/resizable';
 import { useOptionalSidebar } from '../../primitives/sidebar';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../primitives/tabs';
-import { UiLink as Link, useUiRouter } from '../../providers/ui-provider';
+import { UiLink as Link, useUiRouter, useUiViewerId } from '../../providers/ui-provider';
 import { BotHomeCard } from './bot-home-card';
 import {
   botMatches,
   botsInTab,
-  isMyKortixBot,
   needsYouOfBot,
+  ownBotCount,
   runsOfBot,
   sidebarListsBots,
   type BotsTab,
@@ -226,11 +226,12 @@ function BotsHome({
   const templatesHref = uiRoutes().botTemplates?.(projectId) ?? null;
   const [query, setQuery] = useState('');
   const [tab, setTab] = useState<BotsTab>('personal');
+  const viewerId = useUiViewerId();
 
   const personal = botsInTab(bots, 'personal');
   const team = botsInTab(bots, 'team');
-  // The caller's own Bots decide the first-Bot shortcuts: My Kortix is always there and does not count.
-  const ownCount = personal.filter((bot) => !isMyKortixBot(bot)).length;
+  // The caller's own Bots in both tabs decide the first-Bot shortcuts: a shared one still counts, My Kortix does not.
+  const ownCount = ownBotCount(bots, viewerId);
   const needle = query.trim().toLowerCase();
   // Cards never read an unanswered Needs-you or Sessions read as "nothing here".
   const activityPending = (!needsYou.data && needsYou.isLoading) || (!runs.data && runs.isLoading);
@@ -247,6 +248,7 @@ function BotsHome({
           runs={runsOfBot(runs.data, bot.bot_id)}
           now={now}
           activityPending={activityPending}
+          activityFailed={activityFailed}
         />
       ))}
     </div>

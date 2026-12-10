@@ -29517,6 +29517,7 @@
       "navApps": "Aplikacije",
       "navMemory": "Memorija",
       "instructions": "Uputstva",
+      "instructionsUnavailable": "Datoteka sa uputstvima nije mogla da se pročita. Pokušajte ponovo kasnije.",
       "editName": "Preimenuj",
       "editDescription": "Izmeni opis",
       "addDescription": "Dodaj opis",

@@ -127,6 +127,12 @@ export const BotSchema = z.object({
   description: z.string(),
   /** Standing instructions a person wrote. The Bot's own learned memory lives in Drive (`memory_paths`). */
   instructions: z.string(),
+  /**
+   * v1: true only when the Bot's prompt file could not be read. `instructions`
+   * is then a blank stand-in, and a PATCH that sets `instructions` answers
+   * `409 bot_prompt_unreadable`. Absent or false: `instructions` is the prompt.
+   */
+  instructions_unavailable: z.boolean().optional(),
   /** The Agent this Bot runs on; null = the project default agent. */
   agent_name: z.string().nullable(),
   owner_user_id: z.string(),

@@ -49,7 +49,14 @@ agents:
   helper:
     prompt: You help.
     tools: "*"
+  big-desk:
+    title: Big Desk
+    primary: true
+    prompt_file: prompts/big-desk.md
+    tools: "*"
 `;
+/** Larger than the git text read takes (10 MiB): the prompt read fails, as a storage error would. */
+const UNREADABLE_PROMPT = 'x'.repeat(10 * 1024 * 1024 + 1);
 
 const ACCOUNT = crypto.randomUUID();
 const PROJECT = crypto.randomUUID();
@@ -79,7 +86,7 @@ async function req(method: string, path: string, userId: string, body?: unknown,
 const committedManifest = () => execFileSync('git', ['--git-dir', upstream.repoUrl, 'show', 'main:kortix.yaml'], { encoding: 'utf8' });
 
 beforeAll(async () => {
-  upstream = createLocalGitUpstream('agent-bots', { 'kortix.yaml': MANIFEST });
+  upstream = createLocalGitUpstream('agent-bots', { 'kortix.yaml': MANIFEST, 'prompts/big-desk.md': UNREADABLE_PROMPT });
   await db.insert(accounts).values({ accountId: ACCOUNT, name: 'agent-bots-test' });
   await db.insert(projects).values([
     { splitPending: true, projectId: PROJECT, accountId: ACCOUNT, name: 'agent-bots', repoUrl: upstream.repoUrl, metadata: { experimental: { kortix_bot: true } } },
@@ -125,6 +132,7 @@ describe('the roster and access', () => {
       name: 'Ledger',
       description: 'Keeps the books.',
       instructions: 'You keep the books.',
+      instructions_unavailable: false,
       owner_user_id: '',
       visibility: 'private',
       status: 'idle',
@@ -205,6 +213,12 @@ describe('create', () => {
     const [profile] = await db.select().from(agentProfiles).where(and(eq(agentProfiles.projectId, PROJECT), eq(agentProfiles.agentName, 'blocked-desk')));
     expect(profile).toMatchObject({ capabilities: [], ownerUserId: null });
     expect(committedManifest()).not.toContain('blocked-desk:');
+    // The row a failed create leaves is no earlier agent: a retry gets the same slug, and the row becomes the new Bot's.
+    const retry = await req('POST', '/bots', A, { name: 'Blocked Desk' });
+    expect(retry.status).toBe(201);
+    expect(retry.body.bot_id).toBe('blocked-desk');
+    const [retried] = await db.select().from(agentProfiles).where(and(eq(agentProfiles.projectId, PROJECT), eq(agentProfiles.agentName, 'blocked-desk')));
+    expect(retried).toMatchObject({ capabilities: [], ownerUserId: A });
   });
 
   test('a new Bot never takes the slug of a profile left by an earlier agent of the same name', async () => {
@@ -273,6 +287,22 @@ describe('update', () => {
     expect(res.body).toMatchObject({ visibility: 'private', owner_user_id: OWNER });
     const [profile] = await db.select().from(agentProfiles).where(and(eq(agentProfiles.projectId, PROJECT), eq(agentProfiles.agentName, 'team-desk')));
     expect(profile?.ownerUserId).toBe(OWNER);
+  });
+
+  test('a prompt file that cannot be read: instructions_unavailable, and any instructions write is refused with nothing written', async () => {
+    const got = await req('GET', '/bots/big-desk', OWNER);
+    expect(got.status).toBe(200);
+    expect(got.body).toMatchObject({ instructions: '', instructions_unavailable: true });
+    const before = committedManifest();
+    for (const instructions of ['', 'New instructions.']) {
+      const res = await req('PATCH', '/bots/big-desk', OWNER, { instructions, description: 'Changed.' });
+      expect(res.status).toBe(409);
+      expect(res.body).toMatchObject({ code: 'bot_prompt_unreadable' });
+    }
+    expect(committedManifest()).toBe(before);
+    expect(execFileSync('git', ['--git-dir', upstream.repoUrl, 'show', 'main:prompts/big-desk.md'], { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 })).toBe(UNREADABLE_PROMPT);
+    // A change without instructions still lands.
+    expect((await req('PATCH', '/bots/big-desk', OWNER, { capabilities: [] })).status).toBe(200);
   });
 
   test('the owner renames the Bot: the title lands in kortix.yaml', async () => {
@@ -362,6 +392,23 @@ describe('chat', () => {
     expect(kept.session_id).toBe(chat!.currentSessionId!);
     expect(kept.generation).toBe(chat!.generation);
     expect(createCalls.length).toBe(calls);
+  });
+
+  test('a session with no version stamp (created while the prompt was unreadable) is kept: no rotation, no create', async () => {
+    const project = await projectRow();
+    const [chat] = await db.select().from(agentChats).where(and(eq(agentChats.projectId, PROJECT), eq(agentChats.agentName, 'ledger'), eq(agentChats.userId, A)));
+    const sessionId = chat!.currentSessionId!;
+    await db.update(projectSessionRuntimeContexts).set({ context: {}, byteSize: 2 }).where(eq(projectSessionRuntimeContexts.sessionId, sessionId));
+    try {
+      const calls = createCalls.length;
+      const kept = await ensureAgentChat(project, A, { ...bot, version: 'v-readable-again' }, chatDeps);
+      expect(kept.session_id).toBe(sessionId);
+      expect(kept.generation).toBe(chat!.generation);
+      expect(createCalls.length).toBe(calls);
+    } finally {
+      const context = { [AGENT_CHAT_VERSION_CONTEXT_KEY]: CHAT_VERSION };
+      await db.update(projectSessionRuntimeContexts).set({ context, byteSize: JSON.stringify(context).length }).where(eq(projectSessionRuntimeContexts.sessionId, sessionId));
+    }
   });
 
   test('the HTTP route passes a failed create through with its own status and body', async () => {

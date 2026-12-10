@@ -1,7 +1,7 @@
 'use client';
 
 import type { Bot } from '@kortix/sdk';
-import { useBots, useFeatureFlag, useMarkBotRead, usePrefetchBot } from '@kortix/sdk/react';
+import { useBots, useFeatureFlag, usePrefetchBot } from '@kortix/sdk/react';
 import { DotsThreeIcon, MagnifyingGlassIcon, PlusIcon, SquaresFourIcon } from '@phosphor-icons/react';
 import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
 
@@ -88,7 +88,6 @@ export function BotSidebarList({ projectId }: { projectId: string }) {
   const flag = useFeatureFlag(projectId, 'kortix_bot');
   // The same cache entry as the rail and the Bots page (`archived: true`); v1 has no archived Bots, so none are drawn.
   const bots = useBots(flag.enabled ? projectId : null, { archived: true });
-  const markRead = useMarkBotRead(projectId);
   const pathname = useUiPathname();
   const openBotId = botIdFromPath(projectId, pathname);
   const [query, setQuery] = useState('');
@@ -97,8 +96,8 @@ export function BotSidebarList({ projectId }: { projectId: string }) {
   const needle = query.trim().toLowerCase();
   const shown = all.filter((bot) => botMatches(bot, needle));
 
-  // The open Bot's chat marks itself read while it is visible (`BotView`); a click here marks the clicked Bot.
-  const { mutate: markBotRead } = markRead;
+  // A row click never marks a Bot read: a Cmd/Ctrl-click opens it in a background tab nobody reads yet.
+  // The open Bot's chat marks itself read while it is visible (`BotView`).
 
   let body;
   if (!flag.enabled || bots.isLoading) {
@@ -127,9 +126,6 @@ export function BotSidebarList({ projectId }: { projectId: string }) {
         projectId={projectId}
         bot={bot}
         open={bot.bot_id === openBotId}
-        onOpen={() => {
-          if (bot.unread) markBotRead(bot.bot_id);
-        }}
       />
     ));
   }
@@ -178,12 +174,10 @@ function BotSidebarRow({
   projectId,
   bot,
   open,
-  onOpen,
 }: {
   projectId: string;
   bot: Bot;
   open: boolean;
-  onOpen: () => void;
 }) {
   const sidebar = useOptionalSidebar();
   const preview = useBotRowPreview(bot);
@@ -204,7 +198,6 @@ function BotSidebarRow({
           data-bot-row=""
           aria-current={open ? 'page' : undefined}
           onClick={() => {
-            onOpen();
             if (sidebar?.isMobile) sidebar.setOpenMobile(false);
           }}
         >
