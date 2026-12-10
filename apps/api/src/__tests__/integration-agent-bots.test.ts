@@ -190,7 +190,7 @@ describe('create', () => {
     expect((await req('GET', '/bots/team-desk', OUTSIDER)).body.access).toMatchObject({ use: true, configure: false });
   });
 
-  test('a create whose config write fails removes the profile row it reserved: no Bot, no row', async () => {
+  test('a create whose config write fails leaves only the restrictive profile (capabilities [], no owner) and no Bot', async () => {
     // A pre-receive hook refuses every push, so the config write fails after the profile step.
     const hook = join(upstream.repoUrl, 'hooks', 'pre-receive');
     writeFileSync(hook, '#!/bin/sh\nexit 1\n');
@@ -202,7 +202,7 @@ describe('create', () => {
       rmSync(hook);
     }
     const [profile] = await db.select().from(agentProfiles).where(and(eq(agentProfiles.projectId, PROJECT), eq(agentProfiles.agentName, 'blocked-desk')));
-    expect(profile).toBeUndefined();
+    expect(profile).toMatchObject({ capabilities: [], ownerUserId: null });
     expect(committedManifest()).not.toContain('blocked-desk:');
   });
 

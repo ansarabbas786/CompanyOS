@@ -6,7 +6,7 @@
  * folder on, no per-agent capability list (`capabilities` null).
  */
 import { agentProfiles } from '@kortix/db/schema';
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../../../shared/db';
 
 export interface AgentProfile {
@@ -76,28 +76,6 @@ export async function upsertAgentProfileSwitches(
       capabilities: input.capabilities === undefined ? null : [...input.capabilities],
     })
     .onConflictDoUpdate({ target: [agentProfiles.projectId, agentProfiles.agentName], set });
-}
-
-/**
- * The restrictive profile of a Bot about to be created (no owner, Drive on,
- * no capabilities), written only when the agent has no profile yet. A create
- * that names a slug another Bot already holds (a stale roster) leaves that
- * Bot's profile as it is. Answers whether this call wrote the row.
- */
-export async function reserveBotProfile(projectId: string, agentName: string): Promise<boolean> {
-  const rows = await db
-    .insert(agentProfiles)
-    .values({ projectId, agentName, ownerUserId: null, driveEnabled: true, capabilities: [] })
-    .onConflictDoNothing({ target: [agentProfiles.projectId, agentProfiles.agentName] })
-    .returning({ agentName: agentProfiles.agentName });
-  return rows.length > 0;
-}
-
-/** Remove a reservation this create made (`reserveBotProfile` answered true) when the create failed. */
-export async function releaseBotProfileReservation(projectId: string, agentName: string): Promise<void> {
-  await db
-    .delete(agentProfiles)
-    .where(and(eq(agentProfiles.projectId, projectId), eq(agentProfiles.agentName, agentName), isNull(agentProfiles.ownerUserId)));
 }
 
 /**
