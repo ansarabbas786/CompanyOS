@@ -64,6 +64,8 @@ export { recordChangeRequestLifecycleOn, runChangeRequestExpiryTick } from './ch
 
 // A My Kortix session's grant, with the list a person allowed a colleague (consumed by platform/services/session-sandbox).
 export { myKortixSessionGrant } from './lib/colleague-access';
+// The agents a write configures, for the agent boundary (consumed by middleware/agent-operation-gate).
+export { AGENT_BOUNDARY_OPERATIONS, AGENT_CALL_OPERATIONS, agentBoundaryKind, agentBoundaryTargets } from './lib/agent-boundary-targets';
 
 // A session's repository access, decided again from the current kortix.yaml (consumed by config-releases/routes).
 export { refreshSessionRepositoryAccess } from './lib/session-repository-access';
@@ -125,6 +127,19 @@ export async function makeConfigExportDue(projectId: string): Promise<void> {
 export async function flushConfigExportBeforeOff(projectId: string): Promise<boolean> {
   const { flushConfigExportBeforeOff: flush } = await import('./config-git-export/export');
   return flush(projectId);
+}
+// On, the switch imports git's tip first, and again while it moved during the switch.
+export async function importConfigForSwitch(
+  ...args: Parameters<typeof import('./config-volume/import').importConfigForSwitch>
+): Promise<{ gitSha: string } | null> {
+  const { importConfigForSwitch: importFirst } = await import('./config-volume/import');
+  return importFirst(...args);
+}
+export async function settleConfigImportAfterSwitch(
+  ...args: Parameters<typeof import('./config-volume/import').settleConfigImportAfterSwitch>
+): Promise<void> {
+  const { settleConfigImportAfterSwitch: settle } = await import('./config-volume/import');
+  return settle(...args);
 }
 
 // A person's pins and archive (consumed by account erasure and offboarding).
@@ -191,6 +206,7 @@ export { isSpawnAncestor, loadVisibleSession, loadVisibleSessionsForList, sessio
 // The workspace gate of the session routes, for a service that acts on many
 // sessions at once (accounts/data-boundary-sessions.ts).
 export { authorizeProjectAccess, loadProjectRow } from './lib/project-access';
+export { resolveHandlerAgent } from './lib/handler-agent';
 export { callerHasManagerStanding } from './lib/session-visibility';
 export { sessionHoldsLiveTurn } from './session-lifecycle/inbox-admission';
 // Does a sandbox's runtime keep a prompt's message id (consumed by the sandbox proxy's wire-id placement).
@@ -447,6 +463,7 @@ export function loadProjectFolderImport(): Promise<typeof import('./config-volum
 export { withProjectGitWrite, GitMigrationBusyError } from './lib/git-migration-lock';
 // Other people's private work in the workspace-wide logs (consumed by ../accounts/audit).
 export { auditSearchOpenToSql, redactPrivateAuditRows } from './lib/private-work';
+export { listEntitledConnectorConnectionsBatch } from './lib/session-connector-bindings';
 
 // Session speed records (projects/speed): the boot steps the provisioner and
 // the boot-timeline relay report, and the worker's sweep and retention.

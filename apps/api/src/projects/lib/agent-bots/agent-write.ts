@@ -92,7 +92,7 @@ export function applyBotBlock(block: Table, input: BotBlockInput): { path: strin
 
 /** A person's own writer grant for the escalation rule: their IAM rights stand for the permission dimension. */
 function personWriterGrant(userId: string): AgentGrant {
-  return { agent: `user:${userId}`, permissions: 'all', connectors: 'all', env: 'all', apps: 'all', subagents: [] };
+  return { agent: `user:${userId}`, permissions: 'all', connectors: 'all', env: 'all', apps: 'all' };
 }
 
 /**
