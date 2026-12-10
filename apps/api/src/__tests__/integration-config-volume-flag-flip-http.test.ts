@@ -11,11 +11,16 @@ import { browserSession } from './helpers/browser-session';
  * - Flag off: it names the git tip again.
  * - Both: every running session of the project converges, whatever its base ref.
  * - A write that leaves the effective state as it was triggers nothing.
+ *
+ * Git's export already holds the volume head (the job's row says so, and git
+ * holds its files), so the switch to on imports nothing new and the switch to
+ * off does not wait for the export
+ * (`integration-config-git-export-switch.test.ts` covers that wait).
  */
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 
 const { eq } = await import('drizzle-orm');
-const { accountMembers, platformUserRoles, projectSessions, projects, sessionSandboxes } = await import('@kortix/db');
+const { accountMembers, configGitExports, platformUserRoles, projectSessions, projects, sessionSandboxes } = await import('@kortix/db');
 const { db } = await import('../shared/db');
 const { config } = await import('../config');
 const { projectsView } = await import('../workspaces/rows');
@@ -37,7 +42,9 @@ const { BASE_MOVE_WINDOW_MS } = await import('../projects/lib/config-convergence
 const V = (n: number) => `vc_${String(n).padStart(26, '0')}`;
 const manifest = (agent: string) => `default_agent: ${agent}\nagents:\n  ${agent}:\n    primary: true\n    description: ${agent} agent\n    prompt_file: agents/${agent}.md\n`;
 
-const upstream = createLocalGitUpstream('config-volume-flag-flip', { 'kortix.yaml': manifest('from-git'), 'agents/from-git.md': 'You read git.\n' });
+// The volume head's files: the export delivered that version to git.
+const HEAD_FILES = { 'kortix.yaml': manifest('from-volume'), 'agents/from-volume.md': 'You read the config volume.\n' };
+const upstream = createLocalGitUpstream('config-volume-flag-flip', HEAD_FILES);
 const fake = fakePlatinum();
 const store = new MemoryConfigArchiveStore();
 const OPERATOR = crypto.randomUUID();
@@ -53,9 +60,11 @@ beforeAll(async () => {
   if (!process.env.TEST_DATABASE_URL) throw new Error('Run through pnpm test -- --db-only integration-config-volume-flag-flip-http');
   fake.install();
   config.KORTIX_CONFIG_VOLUMES = '';
-  const w = await workspaceWithVolume(fake, 'cvflip-http', { [V(1)]: { 'kortix.yaml': manifest('from-volume'), 'agents/from-volume.md': 'You read the config volume.\n' } });
+  const w = await workspaceWithVolume(fake, 'cvflip-http', { [V(1)]: HEAD_FILES });
   projectId = w.projectId;
   await db.update(projects).set({ repoUrl: upstream.repoUrl, metadata: {} }).where(eq(projects.projectId, projectId));
+  // The export job covered the volume head: git holds every version.
+  await db.insert(configGitExports).values({ projectId, status: 'ok', attempts: 0, lastVersionId: V(1) });
   const [row] = await db.select().from(projectsView).where(eq(projectsView.projectId, projectId));
   gitTip = await gitConfigSource(row!).head();
   const accountId = row!.accountId;

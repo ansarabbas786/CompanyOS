@@ -1,55 +1,44 @@
-Allow, Ask or Block for agent calls, one live Preview, real files for decks and sheets, and Daytona removed
+Connectors per agent, My Kortix does the work, and the terminal app links your computer
 
 ### New
 
-- **Allow, Ask or Block every agent API call.** Every Kortix API route is now one named operation. Workspace admins set Allow, Ask (a person approves, then it runs once) or Block per operation on the Kortix connector's rules page. With no rule, reads and ordinary work run, and workspace administration asks a person. The SDK, MCP and the CLI call any operation by id (`kortix ops`). Kortix Toolbox, the paid data and generation tools billed to credits, is a platform connector in every workspace. (#13854)
-- **One Preview shows everything live in a session:** the session's artifact, a page on a dev server port, the Agent browser and the Agent desktop, one click each. (#13951)
-- **Decks, sheets, PDFs and Word files open as real files.** Artifacts open in the same viewers as Files and download in one click: the original, a PDF copy or a ZIP of the folder. HTML decks scale to fit the window. (#13973)
-- **Sessions use your computer's paths, clipboard and ports.** With your computer connected, the session's shell reads your files by their own paths, sees your clipboard, and a dev server it starts answers on your `localhost`. `kortix sessions shell` reconnects without losing lines. (#13837)
-- **Text a Bot over iMessage.** Pair your number once with a 6-character code, then message the Bot like a person. A task the Bot runs in the background shows a live checklist of its steps. Bots stay behind the `kortix_bot` flag. (#13971)
-- **`kortix config pull` and `kortix config push`** change a workspace's config on every workspace; `push` opens the change request itself. Workspaces in the config volume early access keep every config change as a version, listed in Settings › Versions with restore and revert. (#13954, #13974, #13975)
-- **The agent moves files in and out of its browser:** it uploads a workspace file to a page and brings a page's download, up to 40 MB, back to the workspace. (#13901, #13957)
-- **Stories at `/stories`:** short scroll stories for different teams. (#13925, #13955, #13986)
+- **Connectors per agent.** Settings → Connectors lists every connector the workspace added, with its accounts, tools, the agents that have access, and status. **Add connector** opens the app catalogue. On an agent's Connectors page, each account the agent runs as gets Read access, Full access or Customize. A connector's Rules tab stages changes until one **Save**. (#13953)
+- **An agent changes only its own config unless a person allows more.** On an agent's Kortix page, "Configure other agents" is Block by default: an agent's change to config other agents share, such as `kortix.yaml`, the config folders or the default agent, answers `403 agent_boundary`. "Call other agents" is Allow when a person is behind the session and Block for a trigger run. The `subagents` list in `kortix.yaml` is deprecated: `kortix validate --fix` deletes it, and the call rule decides which agents an agent may call. (#13953)
+- **My Kortix does the work itself.** It works at its own computer and hands off only parallel work, long jobs, or work that needs access it lacks. Every agent runs on the same harness. My Kortix keeps its memory of you through the `kortix` CLI, and "remember …" saves a memory. (#14022, #14041, #14066, #14083, #14084, #14085)
+- **The terminal app links your computer.** `/computer` in `kortixt` connects, pauses, keeps awake and sets access for this computer like the desktop app, with no app or Node needed. The chat input waits until one of your computers is live: connect it, resume it, or skip. A remote box or an SSH shell is never offered as your computer. (#14037, #14081, #14082)
+- **Session terminals reach your computer.** With your computer linked, `open`, the clipboard commands and notifications in a session terminal act on your computer, and `kortixd` is a command there. (#14067)
+- **Doc and sheet artifacts open in editors.** A doc opens as a page editor with tabs, find, a side chat and PDF export. An `.xlsx`, `.csv` or `.tsv` artifact opens as an editable spreadsheet. Both are behind the **Artifact editors** feature flag (Settings → Feature flags), off by default. (#14056, #14061)
+- **The desktop title-bar toolbar is on for everyone:** the sidebar toggle with Back and Forward in the title bar. (#13996)
+- **iOS uses its own menus, alerts and page sheets** for session actions, confirms and Settings, and a thread's work opens in one Activity timeline. (#14057)
+- **Set up Kortix with your coding agent.** The homepage and the docs give one setup prompt for Claude Code or Codex. (#14010)
 
 ### Improved
 
-- **The Agent browser finishes web tasks in fewer steps.** Agents chain predictable steps into one command, wait and close inside the read command, read only the element that holds the answer, and print at most 12,000 characters of a page. Browser calls go to the API of the browser's own region. (#13880, #13882, #13883, #13884, #13892, #13921, #13931, #13947, #13956, #13962, #13963, #13967, #13968)
-- **Captchas:** with captcha set to auto the agent leaves the captcha alone and carries on, waits for the solve before it submits (`wait_captcha`), and remembers a refusal for at most a minute. (#13958, #13959, #13979)
-- **Sessions start sooner.** A composer's first prompt runs as soon as its box is ready (1.5 s sooner), the first sessions after a deploy skip the config mirror build, and a My Kortix session skips repeat image checks. (#13894, #13904, #13916)
-- **Connector calls are faster:** a call reads the workspace manifest without git processes when the commit has not changed. (#13982, #13985)
-- **Large Composio toolkits** connect and load. (#13914)
-- **Config import conflicts** say what to change. (#13913)
-- **Terminal app:** sign in with the browser, turn headers stop ticking, typing works while the computer offer shows, and scrolling up stays put. (#13912, #13918, #13922)
-- **Workspace Git account setup** has no dead ends. (#13939)
-- **Long loop details** stay inside the window. (#13949)
+- **Terminal app:** ↑ and ↓ walk this session's earlier prompts. `@` attaches files, local files and clipboard images go out with the prompt, and `$EDITOR` writes a prompt with a draft per session. `/find` jumps to text in the conversation, `/queue` lists waiting prompts to send, edit or delete, and Ctrl+Z goes to the shell. The open session's subagents show as a list under the prompt. You can switch a session's agent in place. Shell calls show as rows. The theme follows the terminal's light or dark background. A dropped connection says reconnecting. In Herdr, a Kortix tab shows in the agents list with Working, Needs you or Done. (#13924, #14012, #14025, #14034, #14039, #14040, #14068, #14072, #14073, #14074, #14075)
+- **The agent's question reads as a full step in the chat,** on web and mobile. When you scroll up and the agent waits on you, the scroll-to-bottom button says so. (#13997, #14050)
+- **Schedule cards show the week, and connect cards show the app.** (#14054)
+- **Artifacts show their kind** (doc, sheet, slides, page, PDF) in chat links, the Outputs card and headers. (#14060)
+- **Goals, Apps and Artifacts share one page header.** Pricing columns line up row by row, the sidebar shows a count only on Review, and task checkboxes fit the text. (#14058, #14062)
+- **A disconnected Claude plan gets its own model picker tab** with **Connect Claude**. (#14018)
+- **When an agent's config change waits for a person,** the agent and `kortix cr show` say why. (#14033)
+- **`kortix config status` and `kortix config push` work in a git clone.** A CLI on the dev channel updates itself. (#13989, #14013)
+- **Slack agent pickers** page through large agent lists within Slack's message limits. (#14007)
+- **Story links unfurl** with a still from the story and its first lines. (#14006, #14027)
+- **The sign-in page** has its blue dither band again. (#14051)
+- **Each session start and prompt records where its time goes,** so we can make sessions start sooner. (#14009, #14021)
 
 ### Fixed
 
-- **A first prompt from the CLI, a trigger or a boot claim runs as one turn,** never twice, and a box that missed its boot claim gets its first prompt at once. (#13899, #13917, #13960)
-- **A session whose runtime was removed recovers** before it is marked lost. (#13952)
-- **Browser hand-offs:** the person sees and drives the browser the agent hands over, through the hand-off's own link. A sign-in page gets a Browser account instead of a hand-off. A stopped session stays stopped. After a hand-off the agent says only what the person must do. (#13871, #13875, #13878, #13888, #13890, #13891, #13935, #13942, #13944, #13945)
-- **The browser people see is named Agent browser everywhere,** with an activity line like a browser infobar. (#13895, #13903, #13926, #13932)
-- **The browser connection URL** no longer appears in transcripts. (#13907)
-- **A tool that a release adds to a Kortix agent connector** works on its first call. (#13983)
-- **Browser compute is charged from its hand-out;** a browser that was never handed out is not charged. (#13919)
-- **Agent session links** use the real web address. (#13905)
-- **An agent waiting on a change request** no longer sets a loop: the merge wakes the session. (#13981)
-- **A refused push** shows every ref as rejected, even hundreds. (#13920)
-- **Computer Use** runs only the driver the Kortix app ships. (#13900)
-- **The API reports ready only after its database pool opened,** and a failed database listener no longer holds pooler connections. (#13965, #13966)
-- **API web servers send their logs to Better Stack again.** (#13908)
-- **SDK:** response types include every field the API returns, and event polling releases its abort listeners. (#13840, #13877)
-
-### Security
-
-- **Platform-admin actions need a TOTP-verified session,** including the admin override on sandbox previews. A platform admin without TOTP enrols at the next visit to `/admin`. (#13938, #13948)
-- **The session cookie is HttpOnly;** page scripts never see the refresh token. (#13941)
-- **Session tokens stay out of WebSocket and hand-off URLs.** (#13874)
-- **Connector sign-in is bound to the browser that started it.** (#13873)
-- **Database connections check the Supabase server certificate.** (#13868)
-- **Branch reads over REST** serve only branches the caller may open. (#13859)
-- **Members see only the files of agents and skills they may use.** (#13792)
-
-### Removed
-
-- **Daytona is removed.** Platinum is the only sandbox provider. An old Daytona session opens on a fresh Platinum box. (#13923)
+- **A prompt to a stopped session reaches it:** it goes to the session's inbox and wakes it. Before, the composer cleared and nothing was sent. (#14028)
+- **A session on Claude keeps running on Claude** when your own Claude account hits its plan limit and the workspace shares another Claude account. (#14004)
+- **A refused database connection answers a retryable `503 database_unavailable`,** and a pooler sign-in timeout is retried once. (#14055, #14063)
+- **A URL field that holds no absolute URL answers `400`,** not `500`. (#14086)
+- **A paused browser is resumed before it is handed out,** and a hand-off that lapsed is offered again. (#14011)
+- **A push whose pack needs a base the mirror lacks** is checked, also when large files come first. (#14005)
+- **Mobile:** session approvals show without loading the transcript, and sheets opened from Settings keep their bottom bar on screen. (#14001, #14076)
+- **Terminal app:** a boot correction no longer leaves a second app handling every key, and an opened row no longer paints over the working line. (#14038, #14043)
+- **A terminal that connects fresh shows its last lines** after one large burst of output, not a blank screen. (#14089)
+- **A stale rollout notice clears by itself,** and Deploy Prod raises and lowers its notice again. (#14036, #14078)
+- **`/changelog` lists a release as soon as it is published.** (#14032)
+- **`@kortix/ui` exports match its docs** for `blank-workbook` and `file-viewer`. (#14065)
+- **The subprocessor list no longer names Daytona,** which Kortix stopped using in v0.18.2. (#14088)

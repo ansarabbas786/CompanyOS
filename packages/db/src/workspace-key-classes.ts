@@ -179,6 +179,8 @@ export const WORKSPACE_KEY_CLASSES = {
     'usage_events',
   ],
   project_only: [
+    // An agent's access to a connector account (kortix-surface, 2026-12-03).
+    'agent_connector_access',
     'artifact_folders',
     'bots',
     // The workspace calendar (removed 2026-12-04; the tables drop one release later): items and their comments carry project_id only.
@@ -250,6 +252,8 @@ export const WORKSPACE_KEY_CLASSES = {
     'room_members',
     'session_peer_messages',
     'session_tasks',
+    // Step timings of a session's boots and prompts (2026-12-07); deleted after 90 days.
+    'session_timings',
     'session_tool_approvals',
     'teams_pending_uploads',
     'trigger_watchers',

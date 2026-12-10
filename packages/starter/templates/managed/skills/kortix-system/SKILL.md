@@ -113,7 +113,7 @@ Use it for Kortix cloud state and the config (`<config>`). Use `git` and the fil
 | What every session does, talk to one | `kortix sessions status`, `sessions log <id>` (read-only), `sessions chat <id> --prompt "…"`; your token reads every session it may message; parent and root markers: `references/session-model.md` |
 | Hand a task to another agent | The `agent` tool (default `session: "separate"`: its own session). From a session a person started it runs in the background: the report arrives later as a message. Deeper, one call waits up to 30 min. A follow-up goes to the same agent: `send_message` to its name, or `agent` with its `task_id` or name; a new agent only for separate parallel work. Not `sessions new` + `wait-for` |
 | Tell another session something; a team's task list | `send_message` (`list_agents` lists who you can reach), `task_create`/`task_list`/`task_update` (flag `agent_teams`; a teammate starts with `agent({ name, team: true })`, its role is for its session only); from a shell `kortix sessions message <to> "…"`, `sessions reachable`, `sessions inbound <id> accept\|hold\|refuse`, `kortix tasks ls\|add\|claim\|done` |
-| Change requests, the review inbox | `kortix cr ls\|show\|diff\|merge-preview\|revert`, `kortix review ls`; My Kortix: the `kortix_change_requests` tool |
+| Change requests, the review inbox | `kortix cr ls\|show\|diff\|merge-preview\|revert`, `kortix review ls` |
 | Events: read, emit, claim (`<events>`) | `kortix events ls\|show\|types\|tail\|emit\|claim\|release\|watch` |
 | Triggers; loops on this session (`<scheduling>`) | `kortix triggers ls\|info\|fire\|add\|set\|enable\|disable`; `kortix loop "…" --in 24h`, `kortix loops ls\|pause\|resume\|rm` |
 | Secrets | `kortix secrets ls\|set\|request\|create-service-account\|sync` |
@@ -183,7 +183,7 @@ workflows report back without polling.
 
 A loop lives in the database; a manifest trigger is a config change (`<config>`).
 A scheduled run reaches only Drive folders added to its agent: load `kortix-drives` → scheduled runs.
-My Kortix uses its `kortix_schedules` tool, which creates automations paused until tested; never bypass it with shell writes.
+Create an automation paused (`kortix triggers add <slug> … --disabled --apply`), test it (`kortix triggers fire <slug> --dry-run`, then `kortix triggers run <slug>`), and enable it (`kortix triggers enable <slug> --apply`) only after the test passed.
 </scheduling>
 
 <evals>
@@ -200,7 +200,7 @@ the Kortix LLM gateway. pi has:
 - `bash`, `read`, `write`, `edit` on `/workspace`; `glob`, `grep`, `question`.
 - The Kortix tools `web_search`, `image_search`, `image_gen`, `scrape_webpage`,
   `show` (`memory` is retired: use the file tools); workspace tools; `codemode`.
-- Subagents through `agent` (the agents your `subagents` grant names; `name` one to message it, `task_stop` stops it); `send_message`, `list_agents`.
+- Subagents through `agent`: any agent of the workspace, in its own session with its own access (`name` one to message it, `task_stop` stops it); `send_message`, `list_agents`. The workspace's rules decide whom you may call: a refusal (`403 agent_boundary`) names the rule.
 - Compaction near the context limit and on demand (`kortix sessions compact <id>`); steering: a message sent during a turn is read at its next step.
 - Slash commands from `commands:` and granted skills; pi extensions and packages from `extensions:`.
 
@@ -240,7 +240,6 @@ agents:
     permission: { bash: { "git push --force *": ask, "*": allow } }
     tools: "*"                            # "*" is every name; `all` is the same
     skills: "*"                           # omitted = none, Kortix skills too
-    subagents: [researcher]
     commands: [standup]
     extensions: [audit]
     connectors: "*"
@@ -261,8 +260,9 @@ triggers:
 - An agent gets nothing it does not grant. Without `skills` it loads no
   skill, `kortix-system` included. `skills` and `extensions` also take
   `{ exclude: [names] }`: every one but those.
-- A grant is `all`, `none` or a list of registered names. `subagents` names
-  other declared, enabled agents.
+- A grant is `all`, `none` or a list of registered names.
+- What an agent may do to other agents is not in kortix.yaml: a person sets it per agent on its Kortix page.
+  Configure itself: default Allow. Configure other agents: default Block. Call other agents: default Allow; Block for a run with no person behind it, such as a trigger. The API, the CLI, the `kortix` connector, the `agent` tool and change-request merges read these rules; a refusal is `403 agent_boundary`.
 - An agent shows up front (the sidebar and the composer's agent list) only
   with `primary: true`. Add it only when people will talk to that agent
   directly; leave it out otherwise. Every agent can be started by people,
