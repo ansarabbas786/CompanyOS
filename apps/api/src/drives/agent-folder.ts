@@ -19,7 +19,7 @@ import { logger } from '../lib/logger';
 import { db } from '../shared/db';
 import { projectPrimaryAgents } from './agent-drives';
 import { AGENTS_DIR, FOLDER_MARKER, agentFolder, agentFolderEligible, agentFolderGrants, agentFolderOwner, isAgentFolder } from './folders';
-import { DriveStorageError, type DriveVolume, driveStorageAvailable, listVolumeFiles, writeVolumeFile } from './volumes';
+import { DriveStorageError, type DriveVolume, driveStorageAvailable, listVolumeFilesPage, type VolumeEntry, writeVolumeFile } from './volumes';
 
 /** The same bound as the Bot v0 spawn-chain walk (projects/lib/bots/memory.ts `sessionBot`). */
 const MAX_CHAIN_DEPTH = 20;
@@ -180,8 +180,9 @@ export async function onAgentDriveSwitch(projectId: string, agentName: string): 
 
 /**
  * The names of the agent folders on the project's Drive (`/Agents/<name>`),
- * lowercase: one non-recursive listing of `/Agents` (the shared folder-listing
- * memo, up to 10 s old). Read only. No Drive, no volume yet, no storage
+ * lowercase: a fresh non-recursive listing of `/Agents`, every page (not the
+ * shared 10 s folder-listing memo: a slug picked from it could take a folder
+ * made since). Read only. No Drive, no volume yet, no storage
  * configured, or no `/Agents` folder: none. Throws on any other storage error.
  */
 export async function agentFolderNamesOnDrive(projectId: string): Promise<Set<string>> {
@@ -190,10 +191,22 @@ export async function agentFolderNamesOnDrive(projectId: string): Promise<Set<st
   const drive = await findProjectDrive(projectId);
   if (!drive) return new Set();
   try {
-    const entries = await readDriveVolume(drive, (volume) => listVolumeFiles(volume, AGENTS_DIR, false), () => []);
+    const entries = await readDriveVolume(drive, (volume) => listAgentsDirFresh(volume), () => []);
     return new Set(entries.filter((entry) => entry.type === 'dir').map((entry) => entry.path.slice(entry.path.lastIndexOf('/') + 1).toLowerCase()));
   } catch (err) {
     if (err instanceof DriveStorageError && err.status === 404) return new Set();
     throw err;
   }
+}
+
+/** Every entry of `/Agents`, read now, page by page. Throws on a storage error. */
+async function listAgentsDirFresh(volume: DriveVolume): Promise<VolumeEntry[]> {
+  const entries: VolumeEntry[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await listVolumeFilesPage(volume, AGENTS_DIR, { recursive: false, ...(cursor ? { cursor } : {}) });
+    entries.push(...page.entries);
+    cursor = page.next_cursor ?? undefined;
+  } while (cursor);
+  return entries;
 }

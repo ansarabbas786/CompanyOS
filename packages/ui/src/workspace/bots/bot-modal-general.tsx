@@ -35,15 +35,21 @@ const SELECTED = 'ring-foreground ring-[1.5px] ring-offset-2';
 export function BotGeneralRows({ projectId, bot }: { projectId: string; bot: Bot }) {
   const t = useTranslations('bots.modal');
   const update = useUpdateBot(projectId);
-  const save = (input: { color?: string | null; model?: string | null }, onSettled?: () => void) =>
-    update.mutate({ botId: bot.bot_id, input }, { onError: () => errorToast(t('saveFailed')), onSettled });
+  const saveModel = (model: string | null) => update.mutate({ botId: bot.bot_id, input: { model } }, { onError: () => errorToast(t('saveFailed')) });
+  // A color save settles through its own promise: a save-on-close runs after unmount, where `mutate` callbacks never fire.
+  const saveColor = (color: string | null, settled: () => void) => {
+    update
+      .mutateAsync({ botId: bot.bot_id, input: { color } })
+      .catch(() => errorToast(t('saveFailed')))
+      .finally(settled);
+  };
 
   return (
     <div className={BOT_SETTINGS_CARD}>
       <BotSettingsRow label={t('color')} description={t('colorHint')}>
-        <BotColorSwatches value={bot.color ?? null} onChange={(color, settled) => save({ color }, settled)} />
+        <BotColorSwatches value={bot.color ?? null} onChange={saveColor} />
       </BotSettingsRow>
-      <BotModelRow model={bot.model ?? null} onChange={(model) => save({ model })} />
+      <BotModelRow model={bot.model ?? null} onChange={saveModel} />
     </div>
   );
 }
@@ -128,16 +134,23 @@ function BotColorSwatches({
     latest.current = { saved, onChange };
   });
   const saver = useRef<ReturnType<typeof createPickSaver<string | null>> | null>(null);
+  const mounted = useRef(true);
   useEffect(() => {
+    mounted.current = true;
     const next = createPickSaver<string | null>((value) => {
-      // A later pick may be waiting by now: only this pick's own answer clears it.
-      const settled = () => setLocal((shown) => (shown && shown.value === value ? null : shown));
+      // A later pick may be waiting by now: only this pick's own answer clears it. After unmount there is no pick to clear.
+      const settled = () => {
+        if (mounted.current) setLocal((shown) => (shown && shown.value === value ? null : shown));
+      };
       if (value === latest.current.saved) settled();
       else latest.current.onChange(value, settled);
     });
     saver.current = next;
     // Closing the pane saves a waiting pick.
-    return () => next.flush();
+    return () => {
+      next.flush();
+      mounted.current = false;
+    };
   }, []);
   const named = BOT_COLORS.some((color) => color.hex === saved);
   const options: { value: string | null; label: string; className: string }[] = [

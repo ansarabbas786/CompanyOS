@@ -394,7 +394,7 @@ describe('chat', () => {
     expect(createCalls.length).toBe(calls);
   });
 
-  test('a session with no version stamp (created while the prompt was unreadable) is kept: no rotation, no create', async () => {
+  test('a session with no version stamp (created while the prompt was unreadable) is kept and stamped; a later edit rotates it', async () => {
     const project = await projectRow();
     const [chat] = await db.select().from(agentChats).where(and(eq(agentChats.projectId, PROJECT), eq(agentChats.agentName, 'ledger'), eq(agentChats.userId, A)));
     const sessionId = chat!.currentSessionId!;
@@ -405,6 +405,14 @@ describe('chat', () => {
       expect(kept.session_id).toBe(sessionId);
       expect(kept.generation).toBe(chat!.generation);
       expect(createCalls.length).toBe(calls);
+      // The open wrote the current stamp, so a later prompt or model edit is a different stamp.
+      const [row] = await db.select().from(projectSessionRuntimeContexts).where(eq(projectSessionRuntimeContexts.sessionId, sessionId));
+      expect(row?.context).toEqual({ [AGENT_CHAT_VERSION_CONTEXT_KEY]: 'v-readable-again' });
+      expect(row?.byteSize).toBeGreaterThanOrEqual(JSON.stringify(row?.context).length);
+      const rotated = await ensureAgentChat(project, A, { ...bot, version: 'v-edited' }, chatDeps);
+      expect(rotated.session_id).not.toBe(sessionId);
+      expect(rotated.generation).toBe(chat!.generation + 1);
+      expect(rotated.previous_session_ids[0]).toBe(sessionId);
     } finally {
       const context = { [AGENT_CHAT_VERSION_CONTEXT_KEY]: CHAT_VERSION };
       await db.update(projectSessionRuntimeContexts).set({ context, byteSize: JSON.stringify(context).length }).where(eq(projectSessionRuntimeContexts.sessionId, sessionId));

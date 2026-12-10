@@ -2,6 +2,7 @@
 
 import { BOT_CAPABILITIES, type Bot, type BotCapability, type FeatureFlagKey } from '@kortix/sdk';
 import { useFeatureFlag, useUpdateBot } from '@kortix/sdk/react';
+import { useIsMutating } from '@tanstack/react-query';
 
 import { useTranslations } from '../../i18n';
 import Loading from '../../primitives/loading';
@@ -63,7 +64,14 @@ export function BotCapabilitiesPane({ projectId, bot }: { projectId: string; bot
   const update = useUpdateBot(projectId);
   const { available, loading } = useAvailableCapabilities(projectId);
   const current = bot.capabilities ?? [];
-  const saving = update.isPending;
+  // Read from the mutation cache, not this mount's observer: a write started before a pane switch still locks the switches.
+  const saving =
+    useIsMutating({
+      predicate: (mutation) => {
+        const vars = mutation.state.variables as { botId?: string; input?: { capabilities?: unknown } } | undefined;
+        return vars?.botId === bot.bot_id && vars.input?.capabilities !== undefined;
+      },
+    }) > 0;
 
   if (loading) {
     return (

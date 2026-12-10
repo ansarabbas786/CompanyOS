@@ -288,7 +288,8 @@ function BotsHome({
             title={which === 'personal' ? tHome('emptyPersonalTitle') : tHome('emptyTeamTitle')}
             description={which === 'personal' ? tHome('emptyPersonalDescription') : tHome('emptyTeamDescription')}
           />
-          <TemplateShortcuts onPick={onCreate} />
+          {/* A caller whose only Bot is shared to the team owns one already: no first-Bot shortcuts. */}
+          {which !== 'personal' || ownCount === 0 ? <TemplateShortcuts onPick={onCreate} /> : null}
         </div>
       );
     }

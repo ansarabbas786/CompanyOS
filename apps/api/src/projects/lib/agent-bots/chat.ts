@@ -8,7 +8,7 @@
  * - A later open returns the same session while it can continue.
  *   `decideBotChatRotation` replaces a session that is gone, failed, runs an
  *   old identity (its `kortix.bot.version` stamp differs; a session with no
- *   stamp is kept), or whose log no
+ *   stamp is kept and takes the current stamp), or whose log no
  *   longer restores with its model view (`sessionLogRestoreKeepsModelView`).
  *   A session that holds a live turn finishes it first.
  * - The create is keyed `agent-chat:<chat_id>:<generation>` (a new attempt's
@@ -143,10 +143,34 @@ export async function ensureAgentChat(project: ProjectRow, userId: string, bot: 
       : false;
   const decision = decideBotChatRotation({ session, promptCurrent, restoreFits, busy });
   if (!decision.rotate && current) {
+    // A kept session with no stamp takes the current one, so a later prompt or model edit rotates it.
+    if (session === 'continues' && bot.version !== null && (stamp === undefined || stamp === null)) await stampAgentChatVersion(current, bot.version);
     await repairAgentChatPointer(project, chat, current);
     return serializeAgentChat(chat);
   }
   return rotateAgentChat(project, userId, bot, chat, decision, deps);
+}
+
+/**
+ * Write `version` as the session's `kortix.bot.version` stamp, the same
+ * runtime_context row session create writes. Other keys are kept; a stamp
+ * written meanwhile is not replaced. Best effort: a failed write keeps the open.
+ */
+async function stampAgentChatVersion(sessionId: string, version: string): Promise<void> {
+  const added = JSON.stringify({ [AGENT_CHAT_VERSION_CONTEXT_KEY]: version });
+  try {
+    await db.execute(sql`
+      INSERT INTO kortix.project_session_runtime_contexts AS ctx (session_id, context, byte_size)
+      VALUES (${sessionId}, ${added}::jsonb, ${new TextEncoder().encode(added).byteLength})
+      ON CONFLICT (session_id) DO UPDATE
+        SET context = ctx.context || excluded.context,
+            byte_size = octet_length((ctx.context || excluded.context)::text),
+            updated_at = now()
+        WHERE ctx.context ->> ${AGENT_CHAT_VERSION_CONTEXT_KEY} IS NULL
+    `);
+  } catch (error) {
+    logger.warn('[agent-bots] chat version stamp not written', { session_id: sessionId, error: error instanceof Error ? error.message : String(error) });
+  }
 }
 
 /** Create the chat's next session and move the chat onto it (compare-and-set on the generation). */
