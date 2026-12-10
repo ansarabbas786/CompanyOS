@@ -1,7 +1,23 @@
 # Bots = Agents: plan (v1, flag `kortix_bot`)
 
-Status: plan, 2026-12-09. Branch `bots-agents`. Owner: the Bots workstream.
-This file replaces the v0 model in `architecture.md` once v1 lands. Update both in the same change as the code.
+Status: built, 2026-12-10, branch `bots-agents`. This file is the v1 spec; `architecture.md` describes the
+retired v0 model. Update this file in the same change as the code.
+
+Review-driven rules added while building (each has a test in `integration-agent-bots.test.ts` or
+`agent-bots.test.ts`):
+
+- A new Bot never reuses a slug that still has a profile, chat, IAM grant or `/Agents/<slug>` folder. A create
+  that cannot read the manifest or the Drive listing answers `503` (`manifest_read` / `drive_read`).
+- Create writes `capabilities: []` before the config write and never deletes it. A failed create leaves that inert
+  row; a retry reuses the slug.
+- Every permission check runs before the first write. A Bot made Personal gets an owner.
+- The chat version hashes name, prompt, model and the drive switch; not the description. An unknown prompt (file
+  read failed) or a missing stamp never rotates a chat; a kept chat with no stamp takes the current one.
+- An unreadable prompt file serializes `instructions_unavailable: true` and refuses instruction writes (`409
+  bot_prompt_unreadable`).
+- A saved capability whose workspace flag is off stays stored; a stored `null` counts as every capability.
+- My Kortix has no agent folder: no `drive_path`, `drive_enabled` refused.
+- A Bot chat session may read (never write) earlier generations of its own chat (`session-visibility.ts`).
 
 ## 1. Problem
 
