@@ -17,12 +17,17 @@ import { BOT_SETTINGS_CARD, BotSettingsRow } from './bot-settings-section';
  * Who may use the Bot. A Bot's access is its agent's IAM grants; there is no
  * second access model.
  *
- * - Personal (`bot.personal`): granted to its creator alone. One row, "Only
- *   you", and, for a person who may write agents (the right a Team Bot needs),
- *   "Share with workspace" behind a confirm. It sends `visibility: 'workspace'`,
- *   which grants the agent to the whole workspace and makes it a Team Bot.
+ * The sharing state comes from `bot.visibility`; `bot.personal` only says the
+ * viewer created it (sharing keeps the owner, so it stays true).
+ *
+ * - Personal and not shared (`visibility: 'private'`): granted to its creator
+ *   alone. One row, "Only you", and, for a person who may write agents (the
+ *   right a Team Bot needs), "Share with workspace" behind a confirm. It sends
+ *   `visibility: 'workspace'`, which grants the agent to the whole workspace
+ *   and makes it a Team Bot.
  * - Team: one row and "Manage access", which opens the agent page's Share
- *   dialog (`AgentShareDialog`): the same grants, the same rules.
+ *   dialog (`AgentShareDialog`): the same grants, the same rules. A Bot the
+ *   viewer created says they own it.
  *
  * Every person who may use a Bot gets their own one-to-one chat with it, so
  * sharing never shows anyone else's messages.
@@ -35,11 +40,11 @@ export function BotAccessPane({ projectId, bot }: { projectId: string; bot: Bot 
   const [confirming, setConfirming] = useState(false);
   const [sharing, setSharing] = useState(false);
 
-  if (bot.personal) {
+  if (bot.personal && bot.visibility !== 'workspace') {
     return (
       <div className={BOT_SETTINGS_CARD}>
         <BotSettingsRow label={t('personalTitle')} description={t('personalHint', { name: bot.name })}>
-          {mayWriteAgents ? (
+          {mayWriteAgents && bot.access.share ? (
             <Button variant="secondary" size="sm" onClick={() => setConfirming(true)}>
               {t('shareWithWorkspace')}
             </Button>
@@ -71,7 +76,7 @@ export function BotAccessPane({ projectId, bot }: { projectId: string; bot: Bot 
 
   return (
     <div className={BOT_SETTINGS_CARD}>
-      <BotSettingsRow label={t('teamTitle')} description={t('teamHint', { name: bot.name })}>
+      <BotSettingsRow label={t('teamTitle')} description={t(bot.personal ? 'ownedHint' : 'teamHint', { name: bot.name })}>
         {bot.access.share ? (
           <Button variant="secondary" size="sm" onClick={() => setSharing(true)}>
             {t('manage')}

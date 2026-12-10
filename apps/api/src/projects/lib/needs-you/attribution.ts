@@ -6,10 +6,15 @@
  * legacy My Kortix slug `meta` read as `mykortix`.
  *
  * `bot_id` is the nearest session in the chain that belongs to a Bot: the
- * session itself first, then its `parent_session_id` ancestors, at most
- * `ATTRIBUTION_MAX_DEPTH` steps up. A session belongs to a Bot when it is a v1
- * Bot chat session or a run of one (`agent_chat_runs` -> `agent_chats.agent_name`),
- * or when its own agent is a primary agent of the project config.
+ * session itself first, then its ancestors over the server-written spawn edge
+ * only (`metadata.spawned_by_session` equal to `parent_session_id`: the
+ * parent is client-settable, the spawn edge is not; the rule
+ * drives/agent-folder.ts follows), at most `ATTRIBUTION_MAX_DEPTH` steps up. A
+ * session belongs to a Bot when it is a v1 Bot chat session or a run of one
+ * (`agent_chat_runs` -> `agent_chats.agent_name`), or when its own agent is a
+ * primary agent of the project config. That Bot counts only when the caller
+ * may use it (`usable`); else `bot_id` is null, so an item never names a
+ * Bot the caller cannot see.
  *
  * One recursive read covers every session of a response (`loadSessionChains`).
  * `attributeChains` is pure.
@@ -72,8 +77,11 @@ export function resolveAgentName(raw: string | null | undefined, roster: Pick<Ag
   return canonicalAgentName(name);
 }
 
-/** Attribution per asking session id. A session with no chain row (gone, another project) is absent. Pure. */
-export function attributeChains(nodes: readonly ChainNode[], roster: AgentRoster): Map<string, Attribution> {
+/**
+ * Attribution per asking session id. A session with no chain row (gone, another project) is absent.
+ * `usable`: the Bots the caller may use; the nearest Bot outside it attributes to none. Pure.
+ */
+export function attributeChains(nodes: readonly ChainNode[], roster: AgentRoster, usable: ReadonlySet<string>): Map<string, Attribution> {
   const chains = new Map<string, ChainNode[]>();
   for (const node of nodes) {
     const chain = chains.get(node.startId);
@@ -98,30 +106,32 @@ export function attributeChains(nodes: readonly ChainNode[], roster: AgentRoster
         break;
       }
     }
-    out.set(startId, { agentName, botId });
+    out.set(startId, { agentName, botId: botId && usable.has(botId) ? botId : null });
   }
   return out;
 }
 
 /**
- * The chain of every session in `sessionIds`: the session, then its ancestors
- * up to `ATTRIBUTION_MAX_DEPTH` steps, each with the Bot chat it belongs to.
- * One recursive query for the whole batch; a parent cycle stops at the depth bound.
+ * The chain of every session in `sessionIds`: the session, then its
+ * server-written spawn ancestors (`metadata.spawned_by_session`) up to
+ * `ATTRIBUTION_MAX_DEPTH` steps, each with the Bot chat it belongs to.
+ * One recursive query for the whole batch; a cycle stops at the depth bound.
  */
 export async function loadSessionChains(projectId: string, sessionIds: readonly string[]): Promise<ChainNode[]> {
   const ids = [...new Set(sessionIds.filter(Boolean))];
   if (ids.length === 0) return [];
   const rows = await db.execute<{ start_id: string; session_id: string; agent_name: string | null; depth: number; chat_agent: string | null }>(sql`
     with recursive chain as (
-      select s.session_id as start_id, s.session_id, s.agent_name, s.parent_session_id, 0 as depth
+      select s.session_id as start_id, s.session_id, s.agent_name, s.parent_session_id, s.metadata, 0 as depth
         from ${projectSessions} s
        where s.project_id = ${projectId}
          and s.session_id in (${sql.join(ids.map((id) => sql`${id}`), sql`, `)})
       union all
-      select chain.start_id, p.session_id, p.agent_name, p.parent_session_id, chain.depth + 1
+      select chain.start_id, p.session_id, p.agent_name, p.parent_session_id, p.metadata, chain.depth + 1
         from chain
         join ${projectSessions} p on p.session_id = chain.parent_session_id and p.project_id = ${projectId}
        where chain.depth < ${ATTRIBUTION_MAX_DEPTH}
+         and chain.metadata ->> 'spawned_by_session' = chain.parent_session_id
     )
     select chain.start_id, chain.session_id, chain.agent_name, chain.depth::int as depth,
            coalesce(run_chat.agent_name, current_chat.agent_name) as chat_agent

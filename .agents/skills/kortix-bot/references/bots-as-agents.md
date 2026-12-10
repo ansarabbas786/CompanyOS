@@ -55,9 +55,9 @@ The agent slug is the Bot's id. A non-primary agent (a helper such as a viewer) 
 | D8 | Personal vs Team. Personal = `owner_user_id` is you. Team = granted to the whole workspace or owned by someone else and granted to you. Any member may create a Personal Bot: the platform writes the agent with `primary: true`, grants it to the creator only, caps its grants at the creator's own rights (`findGrantEscalation`). Configure = owner or workspace admin. | D |
 | D9 | v0 Bot data: keep the tables, stop reading them, no automatic conversion. v0 was wip and off by default. | D (answered 2026-12-09) |
 | D10 | Agent config boundary (an agent edits only its own config plus an allow-list), Kortix API as a connector, the subagent-delegation fix: not in this branch. They belong to the config-authorization work that follows the config-volume migration. | D (answered 2026-12-09) |
-| D11 | Per-agent capabilities (vault, payments, browser, email, phone, iMessage): the workspace flag stays the availability switch; `agent_profiles.capabilities` decides per agent. A new Bot starts with none. My Kortix keeps today's behavior. | D |
+| D11 | Per-agent capabilities (vault, payments, browser; email, phone and iMessage stay channel features): the workspace flag stays the availability switch; `agent_profiles.capabilities` decides per agent. A new Bot starts with none. My Kortix keeps today's behavior. | D |
 | D12 | Needs you: a new read `GET /workspaces/:id/needs-you` unions the existing stores and attributes each item to the asking session's agent, rolled up to the primary agent through `parent_session_id`. No new table. The Review page and the review-system branch stay as they are. | D |
-| D13 | Sessions: working sessions show under the Bot that owns them: children of its chats plus root sessions that run it. The DM chat sessions stay hidden from Sessions. | D |
+| D13 | Sessions: working sessions show under the Bot that owns them: the child runs of the caller's chats with it (`GET /bot-runs`, `GET /bots/:id/runs`). Root sessions that run a Bot directly are a follow-up. The DM chat sessions stay hidden from the root session list while the flag is on. | D |
 | D14 | Channels / Spaces / Board: out of scope, stay behind `channels`. | D |
 
 ## 4. Data model (one additive migration)
@@ -101,7 +101,7 @@ the SDK surface is published, so v1 changes the source behind them and only adds
 | `GET /bots/:slug/runs` | The working sessions of the caller's chat with this Bot, with task steps. |
 | `POST /bots/:slug/read` | Marks the chat read (`last_read_at`). |
 | `GET /needs-you` | The unified feed (D12), `?agent=` filter, segments `needs_you` and `resolved_today`. |
-| `GET /sessions?bot=<slug>` | Working sessions owned by a Bot (D13). |
+| `GET /bot-runs` | The child runs of all the caller's Bot chats, last 30 days (D13). |
 
 v0-only routes (`/members`, `/inbox`, `/channels`, archive) answer from the agent model or `410 bot_route_retired`
 where no equivalent exists. iMessage keeps working only where v0 data exists, and is re-keyed in a follow-up.
@@ -112,8 +112,9 @@ where no equivalent exists. iMessage keeps working only where v0 data exists, an
   background work with `agent` + `run_in_background`, questions through `question`, past context through
   `kortix sessions log`. kortixd appends it after the agent prompt. Older boxes ignore the key and keep the agent prompt.
 - **Drive:** `planSessionDrives` mounts `/Agents/<slug>` at `/drives/agent` for every session whose agent is primary
-  and `drive_enabled`, and for every child of such a session. People who may run the agent read it; owners and
-  admins write it. Independent of `shared_drives`.
+  and `drive_enabled`, and for every non-primary child of such a session. A primary Bot started as a child mounts its
+  own folder. My Kortix mounts none: its chat note uses the no-folder variant (files stay in `/workspace`). People who
+  may run the agent read it; owners and admins write it. Independent of `shared_drives`.
 - **Sender stamp:** kept for the multi-person case only (My Kortix and Personal chats have one person).
 
 ## 7. SDK (`packages/sdk`, TDD per the sdk skill)

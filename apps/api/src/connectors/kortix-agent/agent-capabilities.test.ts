@@ -11,14 +11,14 @@ import {
 
 /** A project's metadata with these flags on. */
 const flags = (...on: string[]) => ({ experimental: Object.fromEntries(on.map((key) => [key, true])) });
-const ALL_CAPABILITY_FLAGS = ['agent_vault', 'agent_payments', 'platinum_browser', 'email_channel', 'phone_channel'];
+const ALL_CAPABILITY_FLAGS = ['agent_vault', 'agent_payments', 'platinum_browser'];
 
 describe('resolveAgentCapabilities', () => {
   test('kortix_bot off: every capability whose workspace flag is on, whatever the profile says', () => {
-    const metadata = flags('agent_vault', 'email_channel');
-    expect(resolveAgentCapabilities(metadata, null)).toEqual(['vault', 'email']);
-    expect(resolveAgentCapabilities(metadata, [])).toEqual(['vault', 'email']);
-    expect(resolveAgentCapabilities(metadata, ['phone'])).toEqual(['vault', 'email']);
+    const metadata = flags('agent_vault', 'agent_payments');
+    expect(resolveAgentCapabilities(metadata, null)).toEqual(['vault', 'payments']);
+    expect(resolveAgentCapabilities(metadata, [])).toEqual(['vault', 'payments']);
+    expect(resolveAgentCapabilities(metadata, ['browser'])).toEqual(['vault', 'payments']);
   });
 
   test('kortix_bot on, no per-agent list (null or no row): today\'s behavior', () => {
@@ -29,24 +29,27 @@ describe('resolveAgentCapabilities', () => {
 
   test('kortix_bot on with a list: the list, narrowed to what the workspace has on', () => {
     // `platinum_browser` is available only where Platinum is configured; the unit env has none.
-    const metadata = flags('kortix_bot', 'agent_vault', 'agent_payments', 'email_channel');
+    const metadata = flags('kortix_bot', 'agent_vault', 'agent_payments');
     expect(resolveAgentCapabilities(metadata, [])).toEqual([]);
-    expect(resolveAgentCapabilities(metadata, ['email', 'vault'])).toEqual(['vault', 'email']);
-    // phone is in the list but its workspace flag is off: the workspace flag still decides availability.
-    expect(resolveAgentCapabilities(metadata, ['phone', 'payments'])).toEqual(['payments']);
+    expect(resolveAgentCapabilities(metadata, ['payments', 'vault'])).toEqual(['vault', 'payments']);
+    // browser is in the list but its workspace flag is off: the workspace flag still decides availability.
+    expect(resolveAgentCapabilities(metadata, ['browser', 'payments'])).toEqual(['payments']);
   });
 
   test('an unknown stored value never names a capability', () => {
     const metadata = flags('kortix_bot', ...ALL_CAPABILITY_FLAGS);
     expect(resolveAgentCapabilities(metadata, ['imessage', 'root', 'vault'])).toEqual(['vault']);
+    // email and phone are channel features, not capabilities: a stored list that names them names nothing.
+    expect(resolveAgentCapabilities(flags('kortix_bot', 'agent_vault', 'email_channel', 'phone_channel'), ['email', 'phone'])).toEqual([]);
   });
 });
 
 describe('withheld capabilities and flags', () => {
   test('withheld = on in the workspace and left out of the agent list', () => {
-    const metadata = flags('kortix_bot', 'agent_vault', 'agent_payments', 'phone_channel');
-    expect(withheldAgentCapabilities(metadata, ['vault'])).toEqual(['payments', 'phone']);
-    expect([...withheldCapabilityFlags(metadata, ['vault'])].sort()).toEqual(['agent_payments', 'phone_channel']);
+    const metadata = flags('kortix_bot', 'agent_vault', 'agent_payments', 'phone_channel', 'email_channel');
+    expect(withheldAgentCapabilities(metadata, ['vault'])).toEqual(['payments']);
+    // A channel flag is never withheld from the box.
+    expect([...withheldCapabilityFlags(metadata, ['vault'])].sort()).toEqual(['agent_payments']);
   });
 
   test('nothing is withheld without a list or with kortix_bot off', () => {
@@ -66,8 +69,6 @@ describe('capability lookups', () => {
       vault: 'agent_vault',
       payments: 'agent_payments',
       browser: 'platinum_browser',
-      email: 'email_channel',
-      phone: 'phone_channel',
     });
   });
 
@@ -86,6 +87,7 @@ describe('capability lookups', () => {
     expect(storedCapabilityList(null)).toBeNull();
     expect(storedCapabilityList('vault')).toBeNull();
     expect(storedCapabilityList({ vault: true })).toBeNull();
-    expect(storedCapabilityList(['phone', 'vault', 'x'])).toEqual(['vault', 'phone']);
+    expect(storedCapabilityList(['browser', 'vault', 'x'])).toEqual(['vault', 'browser']);
+    expect(storedCapabilityList(['email', 'phone', 'payments'])).toEqual(['payments']);
   });
 });

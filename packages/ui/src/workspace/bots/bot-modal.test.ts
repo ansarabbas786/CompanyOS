@@ -30,9 +30,9 @@ describe('detailsChanges', () => {
 
 describe('toggleCapability', () => {
   test('adds and removes, kept in BOT_CAPABILITIES order', () => {
-    expect(toggleCapability(['phone', 'vault'], 'browser', true)).toEqual(['vault', 'browser', 'phone']);
+    expect(toggleCapability(['browser', 'vault'], 'payments', true)).toEqual(['vault', 'payments', 'browser']);
     expect(toggleCapability(['vault', 'browser'], 'vault', false)).toEqual(['browser']);
-    expect(toggleCapability([], 'email', false)).toEqual([]);
+    expect(toggleCapability([], 'payments', false)).toEqual([]);
   });
 });
 

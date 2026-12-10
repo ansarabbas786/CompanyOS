@@ -285,8 +285,8 @@ describe('bots client v1 (Bots = Agents)', () => {
     by_bot: { ops: 1 },
   };
 
-  test('BOT_CAPABILITIES lists the five experimental capabilities in wire order', () => {
-    expect([...BOT_CAPABILITIES]).toEqual(['vault', 'payments', 'browser', 'email', 'phone']);
+  test('BOT_CAPABILITIES lists the three experimental capabilities in wire order', () => {
+    expect([...BOT_CAPABILITIES]).toEqual(['vault', 'payments', 'browser']);
   });
 
   test('markBotRead POSTs an empty body to /bots/:botId/read and resolves on 204 or a JSON body', async () => {

@@ -29249,8 +29249,6 @@
       "placeholder": "Порука за {name}",
       "openFailed": "Није могуће отворити чет",
       "openFailedDescription": "Бот задржава свој рад и меморију.",
-      "archivedTitle": "Овај бот је архивиран",
-      "archivedDescription": "Вратите га из архиве у Подешавањима да бисте поново ћаскали.",
       "startFailed": "Bot nije mogao da se pokrene",
       "viewWork": "Pogledaj rad",
       "newMessages": "Nove poruke",
@@ -29280,14 +29278,7 @@
       "replyFailed": "Odgovor nije uspeo.",
       "notSent": "Nije poslato",
       "retry": "Pokušaj ponovo",
-      "archivedLine": "Ovaj bot je arhiviran.",
       "noAccessLine": "Više ne možeš da ćaskaš sa ovim botom.",
-      "unarchive": "Vrati iz arhive",
-      "unarchiveFailed": "Bot nije mogao da se vrati iz arhive",
-      "rememberThis": "Запамти ово",
-      "rememberedShared": "Сачувано у заједничкој меморији. Сви који користе {name} то виде.",
-      "rememberedMine": "Сачувано у вашој меморији. Само ви то видите.",
-      "rememberFailed": "Није могуће сачувати у меморији",
       "sendFailed": "Poruka nije poslata",
       "reply": "Одговори",
       "replyingTo": "Одговор за {name}",
@@ -30071,6 +30062,7 @@
         "shareFailed": "Bot nije podeljen",
         "teamTitle": "Timski bot",
         "teamHint": "Svi kojima je {name} dodeljen mogu da ga koriste, svako u svom ćaskanju.",
+        "ownedHint": "{name} je tvoj. Svi kojima je {name} dodeljen mogu da ga koriste, svako u svom ćaskanju.",
         "manage": "Upravljaj pristupom"
       },
       "drive": {
@@ -30095,14 +30087,6 @@
         "browser": {
           "title": "Pregledač",
           "hint": "Prijavljuje se i radi u pregledaču u oblaku."
-        },
-        "email": {
-          "title": "Imejl",
-          "hint": "Šalje i prima imejlove."
-        },
-        "phone": {
-          "title": "Telefon",
-          "hint": "Šalje poruke i upućuje pozive."
         }
       },
       "apps": {

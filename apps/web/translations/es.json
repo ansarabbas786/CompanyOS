@@ -29249,8 +29249,6 @@
       "placeholder": "Mensaje para {name}",
       "openFailed": "No se pudo abrir el chat",
       "openFailedDescription": "El bot conserva su trabajo y su memoria.",
-      "archivedTitle": "Este bot está archivado",
-      "archivedDescription": "Desarchívalo en Ajustes para volver a chatear.",
       "startFailed": "No se pudo iniciar el bot",
       "viewWork": "Ver el trabajo",
       "newMessages": "Mensajes nuevos",
@@ -29280,14 +29278,7 @@
       "replyFailed": "La respuesta falló.",
       "notSent": "No enviado",
       "retry": "Reintentar",
-      "archivedLine": "Este bot está archivado.",
       "noAccessLine": "Ya no puedes chatear con este bot.",
-      "unarchive": "Desarchivar",
-      "unarchiveFailed": "No se pudo desarchivar el bot",
-      "rememberThis": "Recordar esto",
-      "rememberedShared": "Guardado en la memoria compartida. Todos los que usan {name} lo ven.",
-      "rememberedMine": "Guardado en tu memoria. Solo tú lo ves.",
-      "rememberFailed": "No se pudo guardar en la memoria",
       "sendFailed": "No se pudo enviar el mensaje",
       "reply": "Responder",
       "replyingTo": "Respondiendo a {name}",
@@ -30071,6 +30062,7 @@
         "shareFailed": "No se pudo compartir el bot",
         "teamTitle": "Bot de equipo",
         "teamHint": "Quien tenga acceso a {name} puede usarlo, cada uno en su propio chat.",
+        "ownedHint": "{name} es tuyo. Quien tenga acceso a {name} puede usarlo, cada uno en su propio chat.",
         "manage": "Gestionar acceso"
       },
       "drive": {
@@ -30095,14 +30087,6 @@
         "browser": {
           "title": "Navegador",
           "hint": "Inicia sesión y trabaja en un navegador en la nube."
-        },
-        "email": {
-          "title": "Correo",
-          "hint": "Envía y recibe correos."
-        },
-        "phone": {
-          "title": "Teléfono",
-          "hint": "Envía mensajes y hace llamadas."
         }
       },
       "apps": {

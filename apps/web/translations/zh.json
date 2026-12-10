@@ -29249,8 +29249,6 @@
       "placeholder": "给 {name} 发消息",
       "openFailed": "无法打开聊天",
       "openFailedDescription": "机器人会保留它的工作和记忆。",
-      "archivedTitle": "此机器人已归档",
-      "archivedDescription": "在设置中取消归档后即可再次聊天。",
       "startFailed": "无法启动机器人",
       "viewWork": "查看工作",
       "newMessages": "新消息",
@@ -29280,14 +29278,7 @@
       "replyFailed": "回复失败。",
       "notSent": "未发送",
       "retry": "重试",
-      "archivedLine": "此机器人已归档。",
       "noAccessLine": "你已无法再与此机器人聊天。",
-      "unarchive": "取消归档",
-      "unarchiveFailed": "无法取消归档此机器人",
-      "rememberThis": "记住这条",
-      "rememberedShared": "已保存到共享记忆。所有使用 {name} 的人都能看到。",
-      "rememberedMine": "已保存到你的记忆。只有你能看到。",
-      "rememberFailed": "无法保存到记忆",
       "sendFailed": "无法发送消息",
       "reply": "回复",
       "replyingTo": "回复 {name}",
@@ -30071,6 +30062,7 @@
         "shareFailed": "无法共享机器人",
         "teamTitle": "团队机器人",
         "teamHint": "被授予 {name} 的人都可以使用它，各自在自己的聊天中。",
+        "ownedHint": "{name} 归你所有。被授予 {name} 的人都可以使用它，各自在自己的聊天中。",
         "manage": "管理访问"
       },
       "drive": {
@@ -30095,14 +30087,6 @@
         "browser": {
           "title": "浏览器",
           "hint": "在云浏览器中登录并工作。"
-        },
-        "email": {
-          "title": "邮件",
-          "hint": "收发邮件。"
-        },
-        "phone": {
-          "title": "电话",
-          "hint": "发送短信并拨打电话。"
         }
       },
       "apps": {

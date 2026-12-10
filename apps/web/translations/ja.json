@@ -29249,8 +29249,6 @@
       "placeholder": "{name} にメッセージ",
       "openFailed": "チャットを開けませんでした",
       "openFailedDescription": "ボットの作業とメモリは保持されます。",
-      "archivedTitle": "このボットはアーカイブされています",
-      "archivedDescription": "再びチャットするには設定でアーカイブを解除してください。",
       "startFailed": "ボットを起動できませんでした",
       "viewWork": "作業を見る",
       "newMessages": "新しいメッセージ",
@@ -29280,14 +29278,7 @@
       "replyFailed": "返信に失敗しました。",
       "notSent": "未送信",
       "retry": "再送信",
-      "archivedLine": "このボットはアーカイブされています。",
       "noAccessLine": "このボットとはもうチャットできません。",
-      "unarchive": "アーカイブを解除",
-      "unarchiveFailed": "ボットのアーカイブを解除できませんでした",
-      "rememberThis": "これを覚える",
-      "rememberedShared": "共有メモリーに保存しました。{name}を使う全員に表示されます。",
-      "rememberedMine": "あなたのメモリーに保存しました。あなただけに表示されます。",
-      "rememberFailed": "メモリに保存できませんでした",
       "sendFailed": "メッセージを送信できませんでした",
       "reply": "返信",
       "replyingTo": "{name} に返信",
@@ -30071,6 +30062,7 @@
         "shareFailed": "ボットを共有できませんでした",
         "teamTitle": "チームのボット",
         "teamHint": "{name} へのアクセス権がある人は、それぞれのチャットで使えます。",
+        "ownedHint": "{name} の所有者はあなたです。{name} へのアクセス権がある人は、それぞれのチャットで使えます。",
         "manage": "アクセスを管理"
       },
       "drive": {
@@ -30095,14 +30087,6 @@
         "browser": {
           "title": "ブラウザー",
           "hint": "クラウドブラウザーでサインインして作業します。"
-        },
-        "email": {
-          "title": "メール",
-          "hint": "メールを送受信します。"
-        },
-        "phone": {
-          "title": "電話",
-          "hint": "SMS を送り、電話をかけます。"
         }
       },
       "apps": {

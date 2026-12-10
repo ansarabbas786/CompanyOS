@@ -1,7 +1,7 @@
 'use client';
 
 import type { Bot, SessionLogBlock } from '@kortix/sdk';
-import { useAddBotMemoryNote, useBotRuns, useSessionLogThread, useSessionPrompts, useUnarchiveBot, type UseSessionResult } from '@kortix/sdk/react';
+import { useBotRuns, useSessionLogThread, useSessionPrompts, type UseSessionResult } from '@kortix/sdk/react';
 import { CaretDownIcon } from '@phosphor-icons/react';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
@@ -13,7 +13,6 @@ import { cn } from '../../lib/utils';
 import { Button } from '../../primitives/button';
 import { ErrorState } from '../../primitives/error-state';
 import Loading from '../../primitives/loading';
-import { errorToast, successToast } from '../../primitives/toast';
 import { useUiViewerId } from '../../providers/ui-provider';
 import { SessionPanelFallback } from '../../session/panel/panel-fallback';
 import { markdownToPlainText } from '../spaces/space-timeline';
@@ -33,7 +32,6 @@ import {
 import { BotConversationEmpty } from './bot-conversation-empty';
 import { BotGroup, RowView, UnreadLine } from './bot-conversation-rows';
 import { BotEarlierSessions } from './bot-earlier-sessions';
-import { BotRememberContext } from './bot-message-actions';
 
 /**
  * The conversation column: the width of the session transcript. The stream
@@ -132,27 +130,7 @@ function ConversationBody({ bot, session, previousSessionIds, memberCount }: { b
   }, [thread, busy, runList, session.sessionId]);
   const workHref = uiRoutes().session(session.projectId, session.sessionId);
   const ready = session.switched && !!session.runtimeSessionId;
-  const canChat = !bot.archived_at && bot.access.use;
-
-  // "Remember this" on a reply: shared memory for people who configure the Bot, their own otherwise.
-  const addNote = useAddBotMemoryNote(session.projectId, bot);
-  // The toast says who sees the note: shared memory reaches everyone who uses the Bot.
-  const remember = useCallback(
-    (text: string) =>
-      addNote.mutate(
-        {
-          scope: bot.access.configure ? 'bot' : 'mine',
-          text,
-          source_session_id: session.sessionId,
-        },
-        {
-          onSuccess: () =>
-            successToast(bot.access.configure ? t('chat.rememberedShared', { name: bot.name }) : t('chat.rememberedMine')),
-          onError: () => errorToast(t('chat.rememberFailed')),
-        },
-      ),
-    [addNote, bot.access.configure, bot.name, session.sessionId, t],
-  );
+  const canChat = bot.access.use;
 
   // A message sent before the bot's computer is up waits here, drawn as sent, and goes out once it is.
   const [waiting, setWaiting] = useState<{ text: string; at: string }[]>([]);
@@ -312,7 +290,6 @@ function ConversationBody({ bot, session, previousSessionIds, memberCount }: { b
   // messages scroll under it, and the column's bottom padding keeps the last one clear.
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <BotRememberContext.Provider value={canChat ? remember : null}>
         <div ref={scrollRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto">
           {shown.length === 0 && !working && !history ? (
             <div className={cn(COLUMN, 'pt-6 pb-40')}>
@@ -341,7 +318,6 @@ function ConversationBody({ bot, session, previousSessionIds, memberCount }: { b
             </div>
           )}
         </div>
-      </BotRememberContext.Provider>
       <div className="absolute inset-x-0 bottom-0">
         {/* The fade: the page colour at the bottom, clear a little above the composer, so
             messages dissolve as they scroll under it. Never takes a click. */}
@@ -363,7 +339,7 @@ function ConversationBody({ bot, session, previousSessionIds, memberCount }: { b
               onStop={session.isBusy && session.canStop ? () => void session.cancel() : undefined}
             />
           ) : (
-            <ClosedComposer projectId={session.projectId} bot={bot} />
+            <ClosedComposer />
           )}
         </div>
       </div>
@@ -371,30 +347,12 @@ function ConversationBody({ bot, session, previousSessionIds, memberCount }: { b
   );
 }
 
-/** The composer slot of a chat the viewer cannot write to: archived, or no longer theirs to use. */
-function ClosedComposer({ projectId, bot }: { projectId: string; bot: Bot }) {
+/** The composer slot of a chat the viewer can no longer write to. */
+function ClosedComposer() {
   const t = useTranslations('botPage');
-  const unarchive = useUnarchiveBot(projectId);
-  const archived = !!bot.archived_at;
   return (
     <div className="bg-background text-muted-foreground flex min-h-11 items-center justify-center gap-3 rounded-xl border px-3.5 text-sm">
-      <span className="text-pretty">{archived ? t('chat.archivedLine') : t('chat.noAccessLine')}</span>
-      {archived && bot.access.configure ? (
-        <Button
-          variant="link"
-          size="sm"
-          className="h-auto px-0"
-          disabled={unarchive.isPending}
-          aria-busy={unarchive.isPending || undefined}
-          onClick={() =>
-            unarchive.mutate(bot.bot_id, {
-              onError: () => errorToast(t('chat.unarchiveFailed')),
-            })
-          }
-        >
-          {t('chat.unarchive')}
-        </Button>
-      ) : null}
+      <span className="text-pretty">{t('chat.noAccessLine')}</span>
     </div>
   );
 }

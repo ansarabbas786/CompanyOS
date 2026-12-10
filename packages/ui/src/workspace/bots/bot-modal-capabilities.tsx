@@ -19,8 +19,6 @@ export const BOT_CAPABILITY_FLAGS: Readonly<Record<BotCapability, FeatureFlagKey
   vault: 'agent_vault',
   payments: 'agent_payments',
   browser: 'platinum_browser',
-  email: 'email_channel',
-  phone: 'phone_channel',
 };
 
 /**
@@ -43,8 +41,6 @@ function useAvailableCapabilities(projectId: string): { available: BotCapability
     vault: useFeatureFlag(projectId, BOT_CAPABILITY_FLAGS.vault),
     payments: useFeatureFlag(projectId, BOT_CAPABILITY_FLAGS.payments),
     browser: useFeatureFlag(projectId, BOT_CAPABILITY_FLAGS.browser),
-    email: useFeatureFlag(projectId, BOT_CAPABILITY_FLAGS.email),
-    phone: useFeatureFlag(projectId, BOT_CAPABILITY_FLAGS.phone),
   } satisfies Record<BotCapability, { enabled: boolean; isLoading: boolean }>;
   return {
     available: BOT_CAPABILITIES.filter((capability) => flags[capability].enabled),

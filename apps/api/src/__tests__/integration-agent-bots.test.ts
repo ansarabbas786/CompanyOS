@@ -18,12 +18,15 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
+import { chmodSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { accountMembers, accounts, projectMembers, projectSessionRuntimeContexts, projectSessions, projects, sessionLifecycleCommands } from '@kortix/db';
 import { agentChatRuns, agentChats, agentProfiles } from '@kortix/db/schema';
 import { and, eq, sql } from 'drizzle-orm';
 import { app } from '../index';
 import { ensureAgentChat, type AgentChatDeps } from '../projects/lib/agent-bots/chat';
 import { grantBotToPerson } from '../projects/lib/agent-bots/grants';
+import { listAgentBots, openAgentBotChat } from '../projects/lib/agent-bots/service';
 import { recordAgentChatChildRun } from '../projects/lib/agent-bots/runs';
 import { AGENT_CHAT_VERSION_CONTEXT_KEY } from '../projects/lib/agent-bots/session-hooks';
 import { createAccountToken } from '../repositories/account-tokens';
@@ -187,6 +190,22 @@ describe('create', () => {
     expect((await req('GET', '/bots/team-desk', OUTSIDER)).body.access).toMatchObject({ use: true, configure: false });
   });
 
+  test('the restrictive profile exists before the agent: a create whose config write fails leaves capabilities [] and no owner', async () => {
+    // A pre-receive hook refuses every push, so the config write fails after the profile step.
+    const hook = join(upstream.repoUrl, 'hooks', 'pre-receive');
+    writeFileSync(hook, '#!/bin/sh\nexit 1\n');
+    chmodSync(hook, 0o755);
+    try {
+      const res = await req('POST', '/bots', A, { name: 'Blocked Desk' });
+      expect(res.status).toBeGreaterThanOrEqual(400);
+    } finally {
+      rmSync(hook);
+    }
+    const [profile] = await db.select().from(agentProfiles).where(and(eq(agentProfiles.projectId, PROJECT), eq(agentProfiles.agentName, 'blocked-desk')));
+    expect(profile).toMatchObject({ capabilities: [], ownerUserId: null });
+    expect(committedManifest()).not.toContain('blocked-desk:');
+  });
+
   test('another member does not see a Personal Bot', async () => {
     expect((await req('GET', '/bots/notes-keeper', B)).status).toBe(404);
   });
@@ -307,6 +326,33 @@ describe('chat', () => {
     expect(JSON.stringify(list.body)).not.toContain(chat!.currentSessionId!);
   });
 
+  test('with kortix_bot turned off, the chat sessions list at the root again', async () => {
+    const [chat] = await db.select().from(agentChats).where(and(eq(agentChats.projectId, PROJECT), eq(agentChats.agentName, 'ledger'), eq(agentChats.userId, A)));
+    await db.update(projects).set({ metadata: {} }).where(eq(projects.projectId, PROJECT));
+    try {
+      const list = await req('GET', '/sessions?parent=root', A);
+      expect(list.status).toBe(200);
+      expect(JSON.stringify(list.body)).toContain(chat!.currentSessionId!);
+    } finally {
+      await db.update(projects).set({ metadata: { experimental: { kortix_bot: true } } }).where(eq(projects.projectId, PROJECT));
+    }
+  });
+
+  test('a session credential never opens a chat: 403 bot_forbidden, no row written', async () => {
+    const project = await projectRow();
+    const actor = { userId: OWNER, mayWriteAgents: true, sessionId: crypto.randomUUID(), sessionBound: true };
+    await expect(openAgentBotChat(project, actor, 'ledger')).rejects.toMatchObject({ status: 403, code: 'bot_forbidden' });
+    const rows = await db.select().from(agentChats).where(and(eq(agentChats.projectId, PROJECT), eq(agentChats.userId, OWNER)));
+    expect(rows).toEqual([]);
+  });
+
+  test('read with no chat yet: 204, no chat row created', async () => {
+    const res = await req('POST', '/bots/ledger/read', OWNER);
+    expect(res.status).toBe(204);
+    const rows = await db.select().from(agentChats).where(and(eq(agentChats.projectId, PROJECT), eq(agentChats.userId, OWNER)));
+    expect(rows).toEqual([]);
+  });
+
   test('read marks the chat read', async () => {
     const res = await req('POST', '/bots/ledger/read', A);
     expect(res.status).toBe(204);
@@ -328,6 +374,26 @@ describe('chat', () => {
     expect((await req('GET', '/bot-runs', A)).body.runs.map((run: { session_id: string }) => run.session_id)).toEqual([child]);
     expect((await req('GET', '/bot-runs', B)).body.runs).toEqual([]);
     expect((await req('GET', '/bots/ledger', A)).body).toMatchObject({ working_count: 1, sessions_count: 1, status: 'working' });
+  });
+});
+
+describe('needs you count', () => {
+  test("with the feed's by_bot passed, the count and the waiting status come from it, read once per list", async () => {
+    const project = await projectRow();
+    let calls = 0;
+    const actor = {
+      userId: A,
+      mayWriteAgents: false,
+      sessionId: null,
+      sessionBound: false,
+      needsYouByBot: async () => {
+        calls += 1;
+        return { ledger: 3 };
+      },
+    };
+    const [ledger] = (await listAgentBots(project, actor, { archived: false })).filter((entry) => entry.bot_id === 'ledger');
+    expect(ledger).toMatchObject({ needs_you_count: 3, open_inbox_count: 3, status: 'waiting' });
+    expect(calls).toBe(1);
   });
 });
 

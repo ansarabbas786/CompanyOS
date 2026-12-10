@@ -35,16 +35,25 @@ describe('agentFolderOwner: which agent folder a session mounts (kortix_bot on)'
     expect(agentFolderOwner({ lineAgents: ['research', 'sales'], chatAgent: null, primary: PRIMARY, driveOff: NONE })).toBe('research');
   });
 
-  test('a Bot chat and every child it starts mount the CHAT’s agent folder, whatever agent the child runs', () => {
+  test('a Bot chat and the non-primary children it starts mount the CHAT’s agent folder', () => {
     expect(agentFolderOwner({ lineAgents: ['sales'], chatAgent: 'sales', primary: PRIMARY, driveOff: NONE })).toBe('sales');
     expect(agentFolderOwner({ lineAgents: ['viewer', 'sales'], chatAgent: 'sales', primary: PRIMARY, driveOff: NONE })).toBe('sales');
-    // A child that runs another primary agent still writes into the Bot's folder.
-    expect(agentFolderOwner({ lineAgents: ['research', 'sales'], chatAgent: 'sales', primary: PRIMARY, driveOff: NONE })).toBe('sales');
+  });
+
+  test('a primary Bot started as a child from a chat mounts its OWN folder, and so do its helpers', () => {
+    // From another Bot's chat.
+    expect(agentFolderOwner({ lineAgents: ['research', 'sales'], chatAgent: 'sales', primary: PRIMARY, driveOff: NONE })).toBe('research');
+    expect(agentFolderOwner({ lineAgents: ['viewer', 'research', 'sales'], chatAgent: 'sales', primary: PRIMARY, driveOff: NONE })).toBe('research');
+    // From a My Kortix chat, which mounts no folder of its own.
+    expect(agentFolderOwner({ lineAgents: ['research', 'mykortix'], chatAgent: 'mykortix', primary: PRIMARY, driveOff: NONE })).toBe('research');
+    expect(agentFolderOwner({ lineAgents: ['viewer', 'mykortix'], chatAgent: 'mykortix', primary: PRIMARY, driveOff: NONE })).toBeNull();
   });
 
   test('drive_enabled false: no folder, and a chat never falls back to another agent’s folder', () => {
     expect(agentFolderOwner({ lineAgents: ['sales'], chatAgent: null, primary: PRIMARY, driveOff: new Set(['sales']) })).toBeNull();
-    expect(agentFolderOwner({ lineAgents: ['research', 'sales'], chatAgent: 'sales', primary: PRIMARY, driveOff: new Set(['sales']) })).toBeNull();
+    expect(agentFolderOwner({ lineAgents: ['viewer', 'sales'], chatAgent: 'sales', primary: PRIMARY, driveOff: new Set(['sales']) })).toBeNull();
+    // A primary child keeps its own folder when the chat's agent has its switch off.
+    expect(agentFolderOwner({ lineAgents: ['research', 'sales'], chatAgent: 'sales', primary: PRIMARY, driveOff: new Set(['sales']) })).toBe('research');
     // Another agent's switch changes nothing here.
     expect(agentFolderOwner({ lineAgents: ['sales'], chatAgent: null, primary: PRIMARY, driveOff: new Set(['research']) })).toBe('sales');
   });

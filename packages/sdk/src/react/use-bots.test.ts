@@ -512,10 +512,10 @@ describe('Bots v1 (Bots = Agents)', () => {
   test('useCreateBot and useUpdateBot send the v1 agent fields', async () => {
     response = BOT;
     await (useCreateBot('P1') as any).mutationFn({ name: 'Ops', color: '#1f6feb', model: null });
-    await (useUpdateBot('P1') as any).mutationFn({ botId: 'B1', input: { drive_enabled: true, capabilities: ['email'] } });
+    await (useUpdateBot('P1') as any).mutationFn({ botId: 'B1', input: { drive_enabled: true, capabilities: ['browser'] } });
     expect(calls).toEqual([
       { method: 'POST', url: base, body: { name: 'Ops', color: '#1f6feb', model: null } },
-      { method: 'PATCH', url: `${base}/B1`, body: { drive_enabled: true, capabilities: ['email'] } },
+      { method: 'PATCH', url: `${base}/B1`, body: { drive_enabled: true, capabilities: ['browser'] } },
     ]);
   });
 });

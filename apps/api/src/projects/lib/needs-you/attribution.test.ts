@@ -14,6 +14,9 @@ const roster = rosterOf(
   null,
 );
 
+/** Every Bot of the roster: the caller may use them all. */
+const ALL: ReadonlySet<string> = roster.primary;
+
 function chain(startId: string, ...links: Array<[sessionId: string, agentName: string | null, chatAgent?: string]>): ChainNode[] {
   return links.map(([sessionId, agentName, chatAgent], depth) => ({ startId, sessionId, agentName, depth, chatAgent: chatAgent ?? null }));
 }
@@ -49,46 +52,56 @@ describe('resolveAgentName', () => {
 
 describe('attributeChains', () => {
   test('a primary agent session is its own Bot', () => {
-    const out = attributeChains(chain('s1', ['s1', 'support']), roster);
+    const out = attributeChains(chain('s1', ['s1', 'support']), roster, ALL);
     expect(out.get('s1')).toEqual({ agentName: 'support', botId: 'support' });
   });
 
   test('a helper session keeps its own agent and rolls up to the nearest primary ancestor', () => {
-    const out = attributeChains(chain('w1', ['w1', 'viewer'], ['p1', 'viewer'], ['root', 'support']), roster);
+    const out = attributeChains(chain('w1', ['w1', 'viewer'], ['p1', 'viewer'], ['root', 'support']), roster, ALL);
     expect(out.get('w1')).toEqual({ agentName: 'viewer', botId: 'support' });
   });
 
   test('the nearest Bot wins over a farther one', () => {
-    const out = attributeChains(chain('w1', ['w1', 'viewer'], ['p1', 'research'], ['root', 'support']), roster);
+    const out = attributeChains(chain('w1', ['w1', 'viewer'], ['p1', 'research'], ['root', 'support']), roster, ALL);
     expect(out.get('w1')?.botId).toBe('research');
   });
 
   test('a v1 Bot chat or chat run belongs to the chat agent, before its own agent is read', () => {
-    const out = attributeChains(chain('c1', ['c1', 'viewer'], ['chat', 'support', 'research']), roster);
+    const out = attributeChains(chain('c1', ['c1', 'viewer'], ['chat', 'support', 'research']), roster, ALL);
     expect(out.get('c1')).toEqual({ agentName: 'viewer', botId: 'research' });
-    const own = attributeChains(chain('run', ['run', 'viewer', 'support']), roster);
+    const own = attributeChains(chain('run', ['run', 'viewer', 'support']), roster, ALL);
     expect(own.get('run')).toEqual({ agentName: 'viewer', botId: 'support' });
   });
 
   test('the default sentinel and the legacy slug attribute to the agent they name', () => {
-    expect(attributeChains(chain('d', ['d', 'default']), roster).get('d')).toEqual({ agentName: 'research', botId: 'research' });
-    expect(attributeChains(chain('m', ['m', 'meta']), roster).get('m')).toEqual({ agentName: 'mykortix', botId: 'mykortix' });
+    expect(attributeChains(chain('d', ['d', 'default']), roster, ALL).get('d')).toEqual({ agentName: 'research', botId: 'research' });
+    expect(attributeChains(chain('m', ['m', 'meta']), roster, ALL).get('m')).toEqual({ agentName: 'mykortix', botId: 'mykortix' });
   });
 
   test('no primary agent in the chain: the agent, no Bot', () => {
-    const out = attributeChains(chain('w', ['w', 'viewer'], ['p', 'viewer']), roster);
+    const out = attributeChains(chain('w', ['w', 'viewer'], ['p', 'viewer']), roster, ALL);
     expect(out.get('w')).toEqual({ agentName: 'viewer', botId: null });
   });
 
   test('an ancestor past the depth bound does not count', () => {
     const links: Array<[string, string]> = Array.from({ length: ATTRIBUTION_MAX_DEPTH + 1 }, (_, i) => [`a${i}`, 'viewer']);
     links.push(['far', 'support']);
-    expect(attributeChains(chain('a0', ...links), roster).get('a0')).toEqual({ agentName: 'viewer', botId: null });
+    expect(attributeChains(chain('a0', ...links), roster, ALL).get('a0')).toEqual({ agentName: 'viewer', botId: null });
+  });
+
+  test('a Bot the caller may not use attributes to none; the agent stays', () => {
+    const usable = new Set(['research']);
+    const out = attributeChains(chain('w1', ['w1', 'viewer'], ['root', 'support']), roster, usable);
+    expect(out.get('w1')).toEqual({ agentName: 'viewer', botId: null });
+    // The nearest Bot decides: a farther usable one is not used in its place.
+    const near = attributeChains(chain('w2', ['w2', 'viewer'], ['p', 'support'], ['root', 'research']), roster, usable);
+    expect(near.get('w2')).toEqual({ agentName: 'viewer', botId: null });
+    expect(attributeChains(chain('c', ['c', 'viewer', 'support']), roster, usable).get('c')?.botId).toBeNull();
   });
 
   test('rows arrive in any order and several chains share one batch', () => {
     const nodes = [...chain('x', ['x', 'viewer'], ['xp', 'support']), ...chain('y', ['y', 'research'])].reverse();
-    const out = attributeChains(nodes, roster);
+    const out = attributeChains(nodes, roster, ALL);
     expect(out.get('x')).toEqual({ agentName: 'viewer', botId: 'support' });
     expect(out.get('y')).toEqual({ agentName: 'research', botId: 'research' });
     expect(out.has('missing')).toBe(false);

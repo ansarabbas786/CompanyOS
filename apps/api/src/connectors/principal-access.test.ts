@@ -220,8 +220,8 @@ test('a capability the caller agent lacks closes its Kortix agent connector, wha
   expect(principalMayUseConnector({ agentGrant: null, withheldCapabilities: ['payments', 'browser'] }, 'kortix_browser')).toBe(false);
   // Only the withheld one: the others stay open.
   expect(principalMayUseConnector({ agentGrant: narrow, withheldCapabilities: ['payments'] }, 'kortix_vault')).toBe(true);
-  // email and phone are no per-caller connector: an inbound channel session keeps its channel connector.
-  expect(principalMayUseConnector({ agentGrant: narrow, channelConnectorSlugs: ['kortix_email'], withheldCapabilities: ['email'] }, 'kortix_email')).toBe(true);
+  // A channel connector is no capability: an inbound channel session keeps it with every capability withheld.
+  expect(principalMayUseConnector({ agentGrant: narrow, channelConnectorSlugs: ['kortix_email'], withheldCapabilities: ['vault', 'payments', 'browser'] }, 'kortix_email')).toBe(true);
   // The platform connectors are never a capability.
-  expect(principalMayUseConnector({ agentGrant: narrow, withheldCapabilities: ['vault', 'payments', 'browser', 'email', 'phone'] }, 'kortix')).toBe(true);
+  expect(principalMayUseConnector({ agentGrant: narrow, withheldCapabilities: ['vault', 'payments', 'browser'] }, 'kortix')).toBe(true);
 });

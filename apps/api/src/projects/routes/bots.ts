@@ -38,6 +38,8 @@ import { loadProjectForUser, projectCapabilityAllowed } from '../lib/access';
 import { projectsApp } from '../lib/app';
 import type { ProjectRow } from '../lib/serializers';
 import * as bots from '../lib/agent-bots/service';
+import { needsYouCallerOf } from '../lib/http-needs-you-caller';
+import { needsYouByBot } from '../lib/needs-you/service';
 import { AgentBotError, AgentBotPassthroughError, type BotActor } from '../lib/agent-bots/types';
 
 type BotContextC = Context<AppEnv>;
@@ -61,7 +63,10 @@ async function scopeOf(c: BotContextC): Promise<Scope | Response> {
   const bound = callerKortixSessionId(c);
   const sessionId = isProjectSessionPrincipal(c) && bound ? bound : null;
   const mayWriteAgents = await projectCapabilityAllowed(c, loaded.userId, loaded.row.accountId, loaded.row.projectId, PROJECT_ACTIONS.PROJECT_AGENT_WRITE);
-  return { project: loaded.row, actor: { userId: loaded.userId, mayWriteAgents, sessionId, sessionBound: bound !== null } };
+  let byBot: Promise<Readonly<Record<string, number>>> | null = null;
+  // Read once, and only by the reads that show counts: the same items the Needs you feed lists.
+  const needsYouByBotOf = () => (byBot ??= needsYouCallerOf(c, loaded).then((caller) => needsYouByBot(loaded.row, caller)));
+  return { project: loaded.row, actor: { userId: loaded.userId, mayWriteAgents, sessionId, sessionBound: bound !== null, needsYouByBot: needsYouByBotOf } };
 }
 
 async function parseBody<T>(c: BotContextC, schema: z.ZodType<T>): Promise<T | Response> {

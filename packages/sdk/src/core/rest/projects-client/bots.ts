@@ -38,9 +38,9 @@ export type BotStatus = 'idle' | 'working' | 'waiting' | 'archived';
 /**
  * Experimental capabilities a Bot may use. Each one also needs its workspace
  * flag: `vault` (agent_vault), `payments` (agent_payments), `browser`
- * (platinum_browser), `email` (email_channel), `phone` (phone_channel).
+ * (platinum_browser). Email and phone are channel features, not capabilities.
  */
-export const BOT_CAPABILITIES = ['vault', 'payments', 'browser', 'email', 'phone'] as const;
+export const BOT_CAPABILITIES = ['vault', 'payments', 'browser'] as const;
 export type BotCapability = (typeof BOT_CAPABILITIES)[number];
 
 /** The last message of the caller's chat with a Bot, for its sidebar row. */

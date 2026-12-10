@@ -12255,8 +12255,6 @@ const catalog = {
       "placeholder": "Message {name}",
       "openFailed": "Could not open the chat",
       "openFailedDescription": "The bot keeps its work and memory.",
-      "archivedTitle": "This bot is archived",
-      "archivedDescription": "Unarchive it in Settings to chat again.",
       "startFailed": "Could not start the bot",
       "viewWork": "View work",
       "newMessages": "New messages",
@@ -12286,14 +12284,7 @@ const catalog = {
       "replyFailed": "Reply failed.",
       "notSent": "Not sent",
       "retry": "Retry",
-      "archivedLine": "This bot is archived.",
       "noAccessLine": "You can no longer chat with this bot.",
-      "unarchive": "Unarchive",
-      "unarchiveFailed": "Could not unarchive the bot",
-      "rememberThis": "Remember this",
-      "rememberedShared": "Saved to shared memory. Everyone who uses {name} sees it.",
-      "rememberedMine": "Saved to your memory. Only you see it.",
-      "rememberFailed": "Could not save to memory",
       "sendFailed": "Could not send the message",
       "reply": "Reply",
       "replyingTo": "Replying to {name}",
@@ -13066,6 +13057,7 @@ const catalog = {
         "shareFailed": "Could not share the bot",
         "teamTitle": "Team bot",
         "teamHint": "Everyone granted {name} can use it, each in their own chat.",
+        "ownedHint": "You own {name}. Everyone granted it can use it, each in their own chat.",
         "manage": "Manage access"
       },
       "drive": {
@@ -13090,14 +13082,6 @@ const catalog = {
         "browser": {
           "title": "Browser",
           "hint": "Signs in and works in a cloud browser."
-        },
-        "email": {
-          "title": "Email",
-          "hint": "Sends and receives email."
-        },
-        "phone": {
-          "title": "Phone",
-          "hint": "Sends texts and makes calls."
         }
       },
       "apps": {

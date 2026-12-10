@@ -156,25 +156,24 @@ describe('per-agent capabilities (Bots, kortix_bot)', () => {
   test('kortix_bot on: each capability left out of the list is withheld from the box, with what it adds', () => {
     withPlatinum(() => {
       const metadata = { experimental: { ...every, kortix_bot: true } };
-      const withheld = withheldCapabilityFlags(metadata, ['vault', 'email']);
+      const withheld = withheldCapabilityFlags(metadata, ['vault']);
       const value = featureFlagsEnvValue(metadata, withheld).split(',');
-      expect(value).toEqual(expect.arrayContaining(['agent_vault', 'email_channel', 'kortix_bot']));
-      for (const gone of ['agent_payments', 'platinum_browser', 'browser_accounts', 'session_browser', 'phone_channel', 'voice_call']) {
+      // email and phone are channel features, not capabilities: a Bot list never withholds them.
+      expect(value).toEqual(expect.arrayContaining(['agent_vault', 'email_channel', 'phone_channel', 'voice_call', 'kortix_bot']));
+      for (const gone of ['agent_payments', 'platinum_browser', 'browser_accounts', 'session_browser']) {
         expect(value).not.toContain(gone);
       }
       // The Platinum browser env goes with its flag.
       expect(sessionBrowserSandboxEnv(metadata, withheld)).toEqual({});
       // An empty list withholds every capability; non-capability flags stay.
       const none = featureFlagsEnvValue(metadata, withheldCapabilityFlags(metadata, [])).split(',');
-      for (const gone of ['agent_vault', 'agent_payments', 'platinum_browser', 'email_channel', 'phone_channel']) expect(none).not.toContain(gone);
-      expect(none).toContain('kortix_bot');
+      for (const gone of ['agent_vault', 'agent_payments', 'platinum_browser']) expect(none).not.toContain(gone);
+      expect(none).toEqual(expect.arrayContaining(['kortix_bot', 'email_channel', 'phone_channel']));
     });
   });
 
-  test('a phone capability keeps the voice relay; a voice_call flag turned on by itself stays', () => {
+  test('an empty Bot list keeps the phone channel and its voice relay', () => {
     const metadata = { experimental: { kortix_bot: true, phone_channel: true } };
-    expect(featureFlagsEnvValue(metadata, withheldCapabilityFlags(metadata, ['phone'])).split(',')).toEqual(expect.arrayContaining(['phone_channel', 'voice_call']));
-    const own = { experimental: { kortix_bot: true, phone_channel: true, voice_call: true } };
-    expect(featureFlagsEnvValue(own, withheldCapabilityFlags(own, [])).split(',')).toContain('voice_call');
+    expect(featureFlagsEnvValue(metadata, withheldCapabilityFlags(metadata, [])).split(',')).toEqual(expect.arrayContaining(['phone_channel', 'voice_call']));
   });
 });

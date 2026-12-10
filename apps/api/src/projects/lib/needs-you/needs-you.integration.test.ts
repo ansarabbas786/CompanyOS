@@ -2,7 +2,7 @@
  * Integration test (real PostgreSQL): Needs you attribution and the goal store.
  *
  * Attribution reads every session of a response in one recursive query: the
- * asking session and its `parent_session_id` ancestors, each with the v1 Bot
+ * asking session and its spawn ancestors (`metadata.spawned_by_session`), each with the v1 Bot
  * chat it belongs to (`agent_chat_runs` or `agent_chats.current_session_id`).
  * The goal store lists a goal that waits on the caller only to its creator,
  * and lists the creator's answer under resolved today.
@@ -30,11 +30,16 @@ const roster = rosterOf(
   null,
 );
 
-async function session(agentName: string, parent: string | null = null, target: SeededProject = project): Promise<string> {
+/** A session; with `parent`, a child over the server-written spawn edge unless `spawned` is false (a client-set parent only). */
+async function session(agentName: string, parent: string | null = null, target: SeededProject = project, spawned = true): Promise<string> {
   const id = await seedSession(target, PERSON);
-  await db.update(projectSessions).set({ agentName, parentSessionId: parent }).where(eq(projectSessions.sessionId, id));
+  const metadata = parent && spawned ? { spawned_by_session: parent } : {};
+  await db.update(projectSessions).set({ agentName, parentSessionId: parent, metadata }).where(eq(projectSessions.sessionId, id));
   return id;
 }
+
+/** The caller may use every Bot (`research` is the agent of a chat row below). */
+const ALL: ReadonlySet<string> = new Set([...roster.primary, 'research']);
 
 /** The full read view (a manager): no row filter. */
 const FULL_VIEW = {
@@ -75,7 +80,7 @@ describe('attribution: one recursive read for the batch', () => {
     const worker = await session('viewer', mid);
     const nodes = await loadSessionChains(project.project_id, [worker]);
     expect(nodes.map((n) => [n.sessionId, n.depth])).toEqual(expect.arrayContaining([[worker, 0], [mid, 1], [root, 2]]));
-    expect(attributeChains(nodes, roster).get(worker)).toEqual({ agentName: 'viewer', botId: 'support' });
+    expect(attributeChains(nodes, roster, ALL).get(worker)).toEqual({ agentName: 'viewer', botId: 'support' });
   });
 
   test('a v1 chat run and a chat session belong to the chat agent', async () => {
@@ -87,7 +92,7 @@ describe('attribution: one recursive read for the batch', () => {
       .values({ projectId: project.project_id, agentName: 'research', userId: PERSON, currentSessionId: chatSession })
       .returning({ chatId: agentChats.chatId });
     await db.insert(agentChatRuns).values({ chatId: chat!.chatId, sessionId: runOnly, trigger: 'child' });
-    const out = attributeChains(await loadSessionChains(project.project_id, [child, runOnly, chatSession]), roster);
+    const out = attributeChains(await loadSessionChains(project.project_id, [child, runOnly, chatSession]), roster, ALL);
     expect(out.get(chatSession)).toEqual({ agentName: 'viewer', botId: 'research' });
     expect(out.get(child)).toEqual({ agentName: 'viewer', botId: 'research' });
     expect(out.get(runOnly)).toEqual({ agentName: 'viewer', botId: 'research' });
@@ -96,7 +101,7 @@ describe('attribution: one recursive read for the batch', () => {
   test('the default sentinel and the legacy My Kortix slug resolve', async () => {
     const d = await session('default');
     const m = await session('meta');
-    const out = attributeChains(await loadSessionChains(project.project_id, [d, m]), roster);
+    const out = attributeChains(await loadSessionChains(project.project_id, [d, m]), roster, ALL);
     expect(out.get(d)).toEqual({ agentName: 'support', botId: 'support' });
     expect(out.get(m)).toEqual({ agentName: 'mykortix', botId: 'mykortix' });
   });
@@ -104,10 +109,18 @@ describe('attribution: one recursive read for the batch', () => {
   test('a parent cycle stops at the depth bound', async () => {
     const a = await session('viewer');
     const b = await session('viewer', a);
-    await db.update(projectSessions).set({ parentSessionId: b }).where(eq(projectSessions.sessionId, a));
+    await db.update(projectSessions).set({ parentSessionId: b, metadata: { spawned_by_session: b } }).where(eq(projectSessions.sessionId, a));
     const nodes = await loadSessionChains(project.project_id, [a]);
     expect(Math.max(...nodes.map((n) => n.depth))).toBe(ATTRIBUTION_MAX_DEPTH);
-    expect(attributeChains(nodes, roster).get(a)).toEqual({ agentName: 'viewer', botId: null });
+    expect(attributeChains(nodes, roster, ALL).get(a)).toEqual({ agentName: 'viewer', botId: null });
+  });
+
+  test('a client-set parent with no spawn edge is not followed: no ancestor Bot is named', async () => {
+    const root = await session('support');
+    const child = await session('viewer', root, project, false);
+    const nodes = await loadSessionChains(project.project_id, [child]);
+    expect(nodes.map((n) => n.sessionId)).toEqual([child]);
+    expect(attributeChains(nodes, roster, ALL).get(child)).toEqual({ agentName: 'viewer', botId: null });
   });
 
   test("another project's session is not read", async () => {

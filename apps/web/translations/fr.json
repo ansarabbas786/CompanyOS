@@ -29249,8 +29249,6 @@
       "placeholder": "Message à {name}",
       "openFailed": "Impossible d’ouvrir le chat",
       "openFailedDescription": "Le bot conserve son travail et sa mémoire.",
-      "archivedTitle": "Ce bot est archivé",
-      "archivedDescription": "Désarchivez-le dans Paramètres pour discuter à nouveau.",
       "startFailed": "Impossible de démarrer le bot",
       "viewWork": "Voir le travail",
       "newMessages": "Nouveaux messages",
@@ -29280,14 +29278,7 @@
       "replyFailed": "La réponse a échoué.",
       "notSent": "Non envoyé",
       "retry": "Réessayer",
-      "archivedLine": "Ce bot est archivé.",
       "noAccessLine": "Vous ne pouvez plus discuter avec ce bot.",
-      "unarchive": "Désarchiver",
-      "unarchiveFailed": "Impossible de désarchiver le bot",
-      "rememberThis": "Retenir ceci",
-      "rememberedShared": "Enregistré dans la mémoire partagée. Tous ceux qui utilisent {name} le voient.",
-      "rememberedMine": "Enregistré dans votre mémoire. Vous seul le voyez.",
-      "rememberFailed": "Impossible d'enregistrer dans la mémoire",
       "sendFailed": "Impossible d’envoyer le message",
       "reply": "Répondre",
       "replyingTo": "Réponse à {name}",
@@ -30071,6 +30062,7 @@
         "shareFailed": "Impossible de partager le bot",
         "teamTitle": "Bot d’équipe",
         "teamHint": "Toute personne ayant accès à {name} peut l’utiliser, chacune dans sa propre discussion.",
+        "ownedHint": "{name} vous appartient. Toute personne ayant accès à {name} peut l’utiliser, chacune dans sa propre discussion.",
         "manage": "Gérer l’accès"
       },
       "drive": {
@@ -30095,14 +30087,6 @@
         "browser": {
           "title": "Navigateur",
           "hint": "Se connecte et travaille dans un navigateur cloud."
-        },
-        "email": {
-          "title": "E-mail",
-          "hint": "Envoie et reçoit des e-mails."
-        },
-        "phone": {
-          "title": "Téléphone",
-          "hint": "Envoie des SMS et passe des appels."
         }
       },
       "apps": {

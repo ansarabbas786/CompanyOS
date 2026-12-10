@@ -43,7 +43,8 @@ export async function agentChatStamp(
   profile: AgentProfile,
 ): Promise<{ note: string; version: string }> {
   const prompt = (await botPrompts(project, manifest, [bot])).get(bot.slug) ?? '';
-  const note = agentChatNote({ name: bot.name, driveEnabled: profile.driveEnabled });
+  // The note follows the mount policy: My Kortix never mounts /drives/agent (`agentFolderEligible`), whatever its switch.
+  const note = agentChatNote({ name: bot.name, driveEnabled: profile.driveEnabled && !bot.builtin });
   return { note, version: agentChatVersion({ note, title: bot.name, description: bot.description, prompt }) };
 }
 

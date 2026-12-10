@@ -12,6 +12,8 @@ import { applyBotBlock } from './agent-write';
 import { agentChatBaseKey, newestFailedAttempt } from './chat-key';
 import { agentChatNote, agentChatPointerNote, agentChatVersion } from './chat-note';
 import { botVisibilityOf } from './grants';
+import { DEFAULT_AGENT_PROFILE } from './profiles';
+import { agentChatStamp } from './session-hooks';
 import { chatTailOf, chatUnread, visibleMessageText, type ChatLogRow } from './last-message';
 import { runTitleFromBrief, serializeAgentChatRun } from './runs';
 import { botSlugFor } from './slug';
@@ -68,6 +70,15 @@ describe('agentChatNote', () => {
     expect(note).toContain('`/workspace/`');
     expect(note).toContain('Drive folder is turned off');
     expect(note).not.toContain('/drives/agent');
+  });
+
+  test('My Kortix never mounts /drives/agent: its chat note is the drive-off variant, whatever its switch', async () => {
+    const myKortix = { slug: 'mykortix', name: 'My Kortix', title: null, description: '', color: null, model: null, enabled: true, builtin: true, inlinePrompt: null, promptFile: null };
+    const { note } = await agentChatStamp({} as never, null, myKortix, { ...DEFAULT_AGENT_PROFILE, driveEnabled: true });
+    expect(note).not.toContain('/drives/agent');
+    expect(note).toContain('`/workspace/`');
+    const bot = { ...myKortix, slug: 'ledger', name: 'Ledger', builtin: false };
+    expect((await agentChatStamp({} as never, null, bot, { ...DEFAULT_AGENT_PROFILE, driveEnabled: true })).note).toContain('`/drives/agent/Files/`');
   });
 
   test('a very long name keeps the note within the limit', () => {

@@ -29249,8 +29249,6 @@
       "placeholder": "Nachricht an {name}",
       "openFailed": "Der Chat konnte nicht geöffnet werden",
       "openFailedDescription": "Der Bot behält seine Arbeit und sein Gedächtnis.",
-      "archivedTitle": "Dieser Bot ist archiviert",
-      "archivedDescription": "Stell ihn in den Einstellungen wieder her, um wieder zu chatten.",
       "startFailed": "Der Bot konnte nicht starten",
       "viewWork": "Arbeit ansehen",
       "newMessages": "Neue Nachrichten",
@@ -29280,14 +29278,7 @@
       "replyFailed": "Antwort fehlgeschlagen.",
       "notSent": "Nicht gesendet",
       "retry": "Erneut senden",
-      "archivedLine": "Dieser Bot ist archiviert.",
       "noAccessLine": "Du kannst mit diesem Bot nicht mehr chatten.",
-      "unarchive": "Wiederherstellen",
-      "unarchiveFailed": "Bot konnte nicht wiederhergestellt werden",
-      "rememberThis": "Merken",
-      "rememberedShared": "Im gemeinsamen Gedächtnis gespeichert. Alle, die {name} nutzen, sehen es.",
-      "rememberedMine": "In deinem Gedächtnis gespeichert. Nur du siehst es.",
-      "rememberFailed": "Konnte nicht gespeichert werden",
       "sendFailed": "Die Nachricht konnte nicht gesendet werden",
       "reply": "Antworten",
       "replyingTo": "Antwort an {name}",
@@ -30071,6 +30062,7 @@
         "shareFailed": "Der Bot wurde nicht geteilt",
         "teamTitle": "Team-Bot",
         "teamHint": "Alle, denen {name} freigegeben ist, können ihn nutzen, jede Person in ihrem eigenen Chat.",
+        "ownedHint": "{name} gehört dir. Alle, denen {name} freigegeben ist, können ihn nutzen, jede Person in ihrem eigenen Chat.",
         "manage": "Zugriff verwalten"
       },
       "drive": {
@@ -30095,14 +30087,6 @@
         "browser": {
           "title": "Browser",
           "hint": "Meldet sich an und arbeitet in einem Cloud-Browser."
-        },
-        "email": {
-          "title": "E-Mail",
-          "hint": "Sendet und empfängt E-Mails."
-        },
-        "phone": {
-          "title": "Telefon",
-          "hint": "Sendet SMS und führt Anrufe."
         }
       },
       "apps": {

@@ -2,8 +2,8 @@
  * Per-agent capabilities (Bots v1, flag `kortix_bot`). Pure: no database.
  *
  * A workspace flag decides whether a capability exists in the workspace at
- * all (`agent_vault`, `agent_payments`, `platinum_browser`, `email_channel`,
- * `phone_channel`). With `kortix_bot` on, `agent_profiles.capabilities`
+ * all (`agent_vault`, `agent_payments`, `platinum_browser`). Email and phone
+ * are channel features, not capabilities. With `kortix_bot` on, `agent_profiles.capabilities`
  * decides which of those one agent may use. A null list (no row, or a row
  * that sets none) means no per-agent limit: every capability whose workspace
  * flag is on, which is the behavior without Bots.
@@ -22,8 +22,6 @@ export const AGENT_CAPABILITY_FLAGS: Readonly<Record<BotCapability, FeatureFlagK
   vault: 'agent_vault',
   payments: 'agent_payments',
   browser: 'platinum_browser',
-  email: 'email_channel',
-  phone: 'phone_channel',
 };
 
 /** The capability behind each Kortix agent service; null: the service is in every session (the Kortix API, the Toolbox). */

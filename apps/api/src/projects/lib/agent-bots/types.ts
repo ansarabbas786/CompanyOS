@@ -13,6 +13,12 @@ export interface BotActor {
   sessionId: string | null;
   /** Any session-bound credential. Such a caller never configures, shares or creates a Bot. */
   sessionBound: boolean;
+  /**
+   * The caller's open Needs you items per Bot slug (`needsYouByBot`, needs-you/service.ts), read once per
+   * list. `needs_you_count` and the `waiting` status come from it, so a badge matches the feed.
+   * Absent: the open asks of the caller's chat trees are counted instead.
+   */
+  needsYouByBot?: () => Promise<Readonly<Record<string, number>>>;
 }
 
 export type AgentBotErrorCode = 'bot_not_found' | 'bot_forbidden' | 'bot_invalid' | 'bot_exists' | 'bot_route_retired';

@@ -11844,7 +11844,7 @@ export const agentProfiles = kortixSchema.table(
     driveEnabled: boolean('drive_enabled').default(true).notNull(),
     /**
      * Experimental capabilities this agent may use, a subset of BOT_CAPABILITIES
-     * (api-contract bots.ts). Null: no per-agent limit, today's behavior (every
+     * (api-contract bots.ts); a stored value outside it (an old `email` or `phone`) is ignored. Null: no per-agent limit, today's behavior (every
      * capability whose workspace flag is on). A Bot created in the Bots area starts with `[]`.
      */
     capabilities: jsonb('capabilities').$type<string[]>(),

@@ -340,14 +340,15 @@ export function agentFolderEligible(agentName: string, primary: ReadonlySet<stri
  * Whose own folder a session mounts at /drives/agent (pure; flag `kortix_bot`
  * on, checked by the caller), or null:
  *
- * - a Bot chat session, or any session up its server-written spawn chain
- *   started from one (`chatAgent`: the nearest chat on the chain): the
- *   chat's agent, so the background work a Bot starts writes into the Bot's
- *   folder. A chat whose agent is no longer eligible, or whose switch is off,
+ * - the nearest session on the server-written spawn chain, the session
+ *   first, that runs an eligible agent ({@link agentFolderEligible}): that
+ *   agent's own folder. A Bot chat session runs its Bot, so the chat and the
+ *   helpers it starts write into the Bot's folder; a primary Bot started as a
+ *   child from another chat (My Kortix's, or another Bot's) writes into its
+ *   own folder, never the chat's.
+ * - else the agent of the nearest Bot chat on the chain (`chatAgent`). A
+ *   chat whose agent is no longer eligible (My Kortix, a disabled agent)
  *   mounts none: a chat's work never falls back to another agent's folder.
- * - else the nearest session on the chain, the session first, that runs an
- *   eligible agent ({@link agentFolderEligible}): a helper a primary agent
- *   starts writes into its primary agent's folder.
  * - none when that agent's switch (`agent_profiles.drive_enabled`) is off.
  */
 export function agentFolderOwner(input: {
@@ -360,7 +361,7 @@ export function agentFolderOwner(input: {
   /** Agents whose own folder is switched off. */
   driveOff: ReadonlySet<string>;
 }): string | null {
-  const owner = input.chatAgent ?? input.lineAgents.find((name) => agentFolderEligible(name, input.primary)) ?? null;
+  const owner = input.lineAgents.find((name) => agentFolderEligible(name, input.primary)) ?? input.chatAgent ?? null;
   if (!owner || !agentFolderEligible(owner, input.primary) || input.driveOff.has(owner)) return null;
   return owner;
 }

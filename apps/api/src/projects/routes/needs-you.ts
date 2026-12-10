@@ -9,19 +9,13 @@ import { createRoute, z } from '@hono/zod-openapi';
 import { NEEDS_YOU_LIMITS, NeedsYouResponseSchema } from '@kortix/api-contract';
 import { canonicalAgentName } from '@kortix/shared';
 import { requireFeatureFlag } from '../../feature-flags/gate';
-import { resolveFeatureFlag } from '../../feature-flags/registry';
-import { PROJECT_ACTIONS } from '../../iam';
-import { isProjectSessionPrincipal } from '../../iam/agent-scope';
-import { callerKortixSessionId } from '../../middleware/caller-session';
 import { auth, errors, json, queryText } from '../../openapi';
 import { workspaceIdParam } from '../../shared/route-params';
-import { loadProjectForUser, projectCapabilityAllowed } from '../lib/access';
+import { loadProjectForUser } from '../lib/access';
 import { projectsApp } from '../lib/app';
-import type { ApprovalCaller } from '../lib/approval-authority';
-import { approvalCallerOf } from '../lib/http-approval-caller';
 import { isTimeZone, startOfDay } from '../lib/needs-you/map';
 import { listNeedsYou } from '../lib/needs-you/service';
-import { projectReadView } from '../lib/project-read-view';
+import { needsYouCallerOf } from '../lib/http-needs-you-caller';
 
 const BOT_SLUG_MAX = 64;
 
@@ -64,32 +58,11 @@ export function registerNeedsYouRoutes(): void {
       if (rawBot && rawBot.length > BOT_SLUG_MAX) return c.json({ error: 'bot is not an agent slug.', code: 'needs_you_invalid' }, 400);
       const bot = rawBot ? canonicalAgentName(rawBot) : null;
 
-      const { row, userId } = loaded;
-      const boundSessionId = callerKortixSessionId(c);
-      let approvalCaller: Promise<ApprovalCaller> | null = null;
-      const [reviewRead, reviewAct] = await Promise.all([
-        projectCapabilityAllowed(c, userId, row.accountId, projectId, PROJECT_ACTIONS.PROJECT_REVIEW_READ),
-        projectCapabilityAllowed(c, userId, row.accountId, projectId, PROJECT_ACTIONS.PROJECT_REVIEW_ACT),
-      ]);
-      const reviewView = reviewRead ? await projectReadView(c, loaded) : null;
-      // A goal is answered by its creator, a person: never by a session credential.
-      const goalUserId = resolveFeatureFlag(row.metadata, 'goals') && !isProjectSessionPrincipal(c) ? userId : null;
-
       const body = await listNeedsYou({
-        project: row,
+        project: loaded.row,
         dayStart: startOfDay(new Date(), tz),
         bot,
-        caller: {
-          projectId,
-          userId,
-          loaded,
-          visibility: { callerSessionId: (c.get('sessionId') as string | undefined) ?? null, boundCredentialSessionId: boundSessionId },
-          boundSessionId,
-          approvalCaller: () => (approvalCaller ??= approvalCallerOf(c, loaded, projectId)),
-          reviewView,
-          reviewAct,
-          goalUserId,
-        },
+        caller: await needsYouCallerOf(c, loaded),
       });
       return c.json(body, 200);
     },

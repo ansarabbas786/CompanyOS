@@ -86,9 +86,9 @@ export const AGENT_CHAT_NOTE_MAX = 4_000;
 /**
  * Experimental capabilities a Bot may use. Each one also needs its workspace
  * flag: `vault` (agent_vault), `payments` (agent_payments), `browser`
- * (platinum_browser), `email` (email_channel), `phone` (phone_channel).
+ * (platinum_browser). Email and phone are channel features, not capabilities.
  */
-export const BOT_CAPABILITIES = ['vault', 'payments', 'browser', 'email', 'phone'] as const;
+export const BOT_CAPABILITIES = ['vault', 'payments', 'browser'] as const;
 export const BotCapabilitySchema = z.enum(BOT_CAPABILITIES);
 export type BotCapability = z.infer<typeof BotCapabilitySchema>;
 

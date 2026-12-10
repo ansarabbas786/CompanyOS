@@ -3,8 +3,9 @@
  * `/Agents/<agent>`, mounted read-write at /drives/agent. The decisions are
  * pure and live in ./folders.ts (`agentFolderOwner`, `agentFolderGrants`).
  *
- * - A session mounts the folder of its Bot chat's agent (the chat, or work
- *   the chat started), else of the nearest primary agent on its spawn chain,
+ * - A session mounts the folder of the nearest primary agent on its spawn
+ *   chain (its own agent first; a Bot chat session runs its Bot), else of
+ *   its Bot chat's agent,
  *   unless that agent's switch (`agent_profiles.drive_enabled`) is off.
  * - A person reads the folder of each primary agent they may run, and writes
  *   it when they own the agent (Personal Bot) or may write agents.
@@ -86,7 +87,8 @@ export async function sessionAgentFolder(projectId: string, sessionId: string): 
   const lineAgents = chain.map((row) => row.agent_name).filter((name): name is string => !!name);
   const chatAgent = chain.find((row) => row.chat_agent)?.chat_agent ?? null;
   const primary = await projectPrimaryAgents(projectId);
-  const candidate = chatAgent ?? lineAgents.find((name) => agentFolderEligible(name, primary)) ?? null;
+  // The same order as `agentFolderOwner`: the nearest eligible agent on the chain, then the chat's.
+  const candidate = lineAgents.find((name) => agentFolderEligible(name, primary)) ?? chatAgent ?? null;
   if (!candidate) return null;
   const owner = agentFolderOwner({ lineAgents, chatAgent, primary, driveOff: await agentsWithDriveOff(projectId, [candidate]) });
   return owner ? agentFolder(owner) : null;

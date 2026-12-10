@@ -23,7 +23,7 @@ import type { ProjectRow } from '../serializers';
 import { listOpenAsks } from '../session-asks';
 import { agentBotAccess, botVisible, builtinBotRefusedKey } from './access';
 import { writeBotBlock } from './agent-write';
-import { ensureAgentChat, upsertAgentChat } from './chat';
+import { ensureAgentChat } from './chat';
 import { botVisibilityOf, grantBotToPerson, grantBotToWorkspace, loadAgentGrants, setBotVisibility, type ObjectGrantPrincipal } from './grants';
 import { chatUnread, loadChatTails, type ChatTail } from './last-message';
 import { insertBotProfile, loadAgentProfiles, profileOf, upsertAgentProfileSwitches, type AgentProfile } from './profiles';
@@ -103,6 +103,15 @@ async function loadNeedsYou(projectId: string, chats: ReadonlyMap<string, ChatFa
   return counts;
 }
 
+/**
+ * Open items per Bot slug: the Needs you feed's `by_bot` for the caller when the route passes it
+ * (`BotActor.needsYouByBot`); else the open asks of the caller's chat trees.
+ */
+async function needsYouCounts(projectId: string, actor: BotActor, chats: ReadonlyMap<string, ChatFacts>): Promise<Map<string, number>> {
+  const byBot = actor.needsYouByBot ? await actor.needsYouByBot().catch(() => null) : null;
+  return byBot ? new Map(Object.entries(byBot)) : loadNeedsYou(projectId, chats);
+}
+
 async function loadBotFacts(project: ProjectRow, actor: BotActor, roster: BotRoster): Promise<BotFacts> {
   const slugs = roster.bots.map((bot) => bot.slug);
   const [profiles, grants, mayRun, chats, personalFolder, prompts] = await Promise.all([
@@ -114,7 +123,7 @@ async function loadBotFacts(project: ProjectRow, actor: BotActor, roster: BotRos
     botPrompts(project, roster.manifest, roster.bots),
   ]);
   const currentSessions = [...chats.values()].map((chat) => chat.currentSessionId).filter((id): id is string => !!id);
-  const [tails, needsYou] = await Promise.all([loadChatTails(currentSessions), loadNeedsYou(project.projectId, chats)]);
+  const [tails, needsYou] = await Promise.all([loadChatTails(currentSessions), needsYouCounts(project.projectId, actor, chats)]);
   return { roster, profiles, grants, mayRun: new Set(mayRun), chats, tails, needsYou, prompts, personalFolder };
 }
 
@@ -210,6 +219,10 @@ export async function createAgentBot(project: ProjectRow, actor: BotActor, input
   const roster = await loadBotRoster(project);
   const slug = botSlugFor(input.agent_name?.trim() || input.name, roster.agentKeys);
   const instructions = input.instructions?.trim() ? input.instructions : DEFAULT_INSTRUCTIONS;
+  // The restrictive capability list exists before the agent or its grant does: the agent never
+  // runs, even for a moment, with every workspace capability. Only `capabilities` is written here,
+  // so a create that loses the slug to a concurrent one never takes over that Bot's owner.
+  await upsertAgentProfileSwitches(project.projectId, slug, { capabilities: [] });
   await writeBotBlock({
     project,
     userId: actor.userId,
@@ -289,6 +302,8 @@ export async function updateAgentBot(project: ProjectRow, actor: BotActor, botId
 
 /** The caller's chat with a Bot, its session created or replaced as needed (chat.ts). */
 export async function openAgentBotChat(project: ProjectRow, actor: BotActor, botId: string): Promise<BotChat> {
+  // The chat is a person's root session: a session credential never opens it (it would drop the caller's agent scope).
+  if (actor.sessionBound) throw botForbidden("A session credential cannot open a person's chat with a Bot.");
   const { bot, facts } = await visibleAgentBot(project, actor, botId);
   if (!accessOf(bot, actor, facts).use) throw botForbidden(bot.enabled ? 'You may not use this Bot.' : 'This Bot is archived.');
   const stamp = await agentChatStamp(project, facts.roster.manifest, bot, profileOf(facts.profiles, bot.slug));
@@ -311,11 +326,13 @@ export async function listAllAgentBotRuns(project: ProjectRow, actor: BotActor):
   return rows.map((row) => serializeAgentChatRun(row, slugOf.get(row.chatId) ?? ''));
 }
 
-/** Mark the caller's chat with a Bot read now. */
+/** Mark the caller's chat with a Bot read now. No chat yet: nothing to mark, no row created. */
 export async function markAgentBotRead(project: ProjectRow, actor: BotActor, botId: string): Promise<void> {
   const { bot } = await visibleAgentBot(project, actor, botId);
-  const chat = await upsertAgentChat(project.projectId, bot.slug, actor.userId);
-  await db.update(agentChats).set({ lastReadAt: new Date() }).where(eq(agentChats.chatId, chat.chatId));
+  await db
+    .update(agentChats)
+    .set({ lastReadAt: new Date() })
+    .where(and(eq(agentChats.projectId, project.projectId), eq(agentChats.agentName, bot.slug), eq(agentChats.userId, actor.userId)));
 }
 
 /**

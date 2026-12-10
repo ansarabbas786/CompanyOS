@@ -1,0 +1,51 @@
+import type { Bot } from '@kortix/sdk';
+import { createKortix } from '@kortix/sdk';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { describe, expect, test } from 'bun:test';
+import { renderToStaticMarkup } from 'react-dom/server';
+
+import { IntlTestProvider } from '../../test-utils/intl';
+import { BotAccessPane } from './bot-modal-access';
+
+createKortix({ backendUrl: 'http://test.local/v1', getToken: async () => 'token' });
+
+const bot = (over: Partial<Bot>) =>
+  ({
+    bot_id: 'scout',
+    name: 'Scout',
+    visibility: 'private',
+    personal: true,
+    access: { use: true, configure: true, share: true },
+    ...over,
+  }) as Bot;
+
+const render = (b: Bot) =>
+  renderToStaticMarkup(
+    <QueryClientProvider client={new QueryClient()}>
+      <IntlTestProvider>
+        <BotAccessPane projectId="p1" bot={b} />
+      </IntlTestProvider>
+    </QueryClientProvider>,
+  );
+
+describe('BotAccessPane: sharing reads visibility, ownership reads personal', () => {
+  test('a Personal Bot not shared yet says "Only you"', () => {
+    const html = render(bot({}));
+    expect(html).toContain('Only you');
+    expect(html).not.toContain('Team bot');
+  });
+
+  test('a Personal Bot shared with the workspace says Team bot, owned by the viewer, and offers Manage access', () => {
+    const html = render(bot({ visibility: 'workspace' }));
+    expect(html).not.toContain('Only you');
+    expect(html).toContain('Team bot');
+    expect(html).toContain('You own Scout.');
+    expect(html).toContain('Manage access');
+  });
+
+  test('a Team Bot someone else created does not claim the viewer owns it', () => {
+    const html = render(bot({ visibility: 'workspace', personal: false }));
+    expect(html).toContain('Team bot');
+    expect(html).not.toContain('You own Scout.');
+  });
+});
