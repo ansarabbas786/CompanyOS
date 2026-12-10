@@ -190,7 +190,7 @@ describe('create', () => {
     expect((await req('GET', '/bots/team-desk', OUTSIDER)).body.access).toMatchObject({ use: true, configure: false });
   });
 
-  test('the restrictive profile exists before the agent: a create whose config write fails leaves capabilities [] and no owner', async () => {
+  test('a create whose config write fails removes the profile row it reserved: no Bot, no row', async () => {
     // A pre-receive hook refuses every push, so the config write fails after the profile step.
     const hook = join(upstream.repoUrl, 'hooks', 'pre-receive');
     writeFileSync(hook, '#!/bin/sh\nexit 1\n');
@@ -202,8 +202,16 @@ describe('create', () => {
       rmSync(hook);
     }
     const [profile] = await db.select().from(agentProfiles).where(and(eq(agentProfiles.projectId, PROJECT), eq(agentProfiles.agentName, 'blocked-desk')));
-    expect(profile).toMatchObject({ capabilities: [], ownerUserId: null });
+    expect(profile).toBeUndefined();
     expect(committedManifest()).not.toContain('blocked-desk:');
+  });
+
+  test('a new Bot never keeps the capability list left by an earlier agent of the same name', async () => {
+    await db.insert(agentProfiles).values({ projectId: PROJECT, agentName: 'old-desk', ownerUserId: null, driveEnabled: true, capabilities: ['vault'] });
+    const res = await req('POST', '/bots', A, { name: 'Old Desk' });
+    expect(res.status).toBe(201);
+    const [profile] = await db.select().from(agentProfiles).where(and(eq(agentProfiles.projectId, PROJECT), eq(agentProfiles.agentName, 'old-desk')));
+    expect(profile).toMatchObject({ capabilities: [], ownerUserId: A });
   });
 
   test('another member does not see a Personal Bot', async () => {

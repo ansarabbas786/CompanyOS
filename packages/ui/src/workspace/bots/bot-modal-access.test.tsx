@@ -29,20 +29,19 @@ const render = (b: Bot) =>
   );
 
 describe('BotAccessPane: sharing reads visibility, ownership reads personal', () => {
-  test('a Personal Bot not shared with the workspace says Personal and still offers Manage access (it may be shared with people)', () => {
+  test('a Personal Bot not shared with the workspace says Personal; Manage access needs project.members.manage (unknown here, so hidden)', () => {
     const html = render(bot({}));
     expect(html).toContain('Personal');
     expect(html).toContain('not shared with the workspace');
-    expect(html).toContain('Manage access');
+    expect(html).not.toContain('Manage access');
     expect(html).not.toContain('Team bot');
   });
 
-  test('a Personal Bot shared with the workspace says Team bot, owned by the viewer, and offers Manage access', () => {
+  test('a Personal Bot shared with the workspace says Team bot, owned by the viewer', () => {
     const html = render(bot({ visibility: 'workspace' }));
     expect(html).not.toContain('not shared with the workspace');
     expect(html).toContain('Team bot');
     expect(html).toContain('You own Scout.');
-    expect(html).toContain('Manage access');
   });
 
   test('a Team Bot someone else created does not claim the viewer owns it', () => {

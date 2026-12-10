@@ -36,7 +36,10 @@ export function BotAccessPane({ projectId, bot }: { projectId: string; bot: Bot 
   const t = useTranslations('bots.modal.access');
   const accountId = useProjectAccountId(projectId);
   const mayWriteAgents = useProjectCan(projectId, PROJECT_ACTIONS.PROJECT_AGENT_WRITE, { accountId }).allowed === true;
+  // The share dialog edits agent grants, which needs `project.members.manage`; without it the dialog renders nothing.
+  const mayManageAccess = useProjectCan(projectId, PROJECT_ACTIONS.PROJECT_MEMBERS_MANAGE, { accountId }).allowed === true && bot.access.share;
   const update = useUpdateBot(projectId);
+  const mayShareWithWorkspace = mayWriteAgents && bot.access.share;
   const [confirming, setConfirming] = useState(false);
   const [sharing, setSharing] = useState(false);
 
@@ -44,12 +47,14 @@ export function BotAccessPane({ projectId, bot }: { projectId: string; bot: Bot 
     return (
       <div className={BOT_SETTINGS_CARD}>
         <BotSettingsRow label={t('personalTitle')} description={t('personalHint', { name: bot.name })}>
-          {bot.access.share ? (
+          {mayManageAccess || mayShareWithWorkspace ? (
             <div className="flex items-center gap-2">
-              <Button variant="ghost" size="sm" onClick={() => setSharing(true)}>
-                {t('manage')}
-              </Button>
-              {mayWriteAgents ? (
+              {mayManageAccess ? (
+                <Button variant="ghost" size="sm" onClick={() => setSharing(true)}>
+                  {t('manage')}
+                </Button>
+              ) : null}
+              {mayShareWithWorkspace ? (
                 <Button variant="secondary" size="sm" onClick={() => setConfirming(true)}>
                   {t('shareWithWorkspace')}
                 </Button>
@@ -57,7 +62,7 @@ export function BotAccessPane({ projectId, bot }: { projectId: string; bot: Bot 
             </div>
           ) : null}
         </BotSettingsRow>
-        {bot.access.share ? (
+        {mayManageAccess ? (
           <AgentShareDialog projectId={projectId} agentName={bot.bot_id} open={sharing} onOpenChange={setSharing} />
         ) : null}
         <ConfirmDialog
@@ -87,13 +92,13 @@ export function BotAccessPane({ projectId, bot }: { projectId: string; bot: Bot 
   return (
     <div className={BOT_SETTINGS_CARD}>
       <BotSettingsRow label={t('teamTitle')} description={t(bot.personal ? 'ownedHint' : 'teamHint', { name: bot.name })}>
-        {bot.access.share ? (
+        {mayManageAccess ? (
           <Button variant="secondary" size="sm" onClick={() => setSharing(true)}>
             {t('manage')}
           </Button>
         ) : null}
       </BotSettingsRow>
-      {bot.access.share ? (
+      {mayManageAccess ? (
         <AgentShareDialog projectId={projectId} agentName={bot.bot_id} open={sharing} onOpenChange={setSharing} />
       ) : null}
     </div>

@@ -26,7 +26,7 @@ import { writeBotBlock } from './agent-write';
 import { ensureAgentChat } from './chat';
 import { botVisibilityOf, grantBotToPerson, grantBotToWorkspace, loadAgentGrants, setBotVisibility, type ObjectGrantPrincipal } from './grants';
 import { chatUnread, loadChatTails, type ChatTail } from './last-message';
-import { insertBotProfile, reserveBotProfile, loadAgentProfiles, profileOf, upsertAgentProfileSwitches, type AgentProfile } from './profiles';
+import { insertBotProfile, releaseBotProfileReservation, reserveBotProfile, loadAgentProfiles, profileOf, upsertAgentProfileSwitches, type AgentProfile } from './profiles';
 import { botPrompts, loadBotRoster, type BotAgent, type BotRoster } from './roster';
 import { RECENT_RUN_DAYS, loadChildRuns, serializeAgentChatRun, setAgentChatRunPlan } from './runs';
 import { agentChatStamp } from './session-hooks';
@@ -222,14 +222,22 @@ export async function createAgentBot(project: ProjectRow, actor: BotActor, input
   // The restrictive capability list exists before the agent or its grant does: the agent never
   // runs, even for a moment, with every workspace capability. Written only when no profile exists,
   // so a create that loses the slug to another Bot never changes that Bot's profile.
-  await reserveBotProfile(project.projectId, slug);
-  await writeBotBlock({
-    project,
-    userId: actor.userId,
-    slug,
-    create: true,
-    block: { title: input.name.trim(), description: input.description ?? '', prompt: instructions, model: input.model ?? undefined, color: input.color ?? undefined },
-  });
+  const reserved = await reserveBotProfile(project.projectId, slug);
+  try {
+    await writeBotBlock({
+      project,
+      userId: actor.userId,
+      slug,
+      create: true,
+      block: { title: input.name.trim(), description: input.description ?? '', prompt: instructions, model: input.model ?? undefined, color: input.color ?? undefined },
+    });
+  } catch (error) {
+    // The slug was taken (a stale roster) or the write was refused: a row this create made goes again.
+    if (reserved) await releaseBotProfileReservation(project.projectId, slug);
+    throw error;
+  }
+  // The agent is new: a row left by an earlier agent of the same name never lends it that agent's list.
+  await upsertAgentProfileSwitches(project.projectId, slug, { capabilities: [] });
   const grant = { accountId: project.accountId, projectId: project.projectId, slug, grantedBy: actor.userId };
   if (visibility === 'workspace') await grantBotToWorkspace(grant);
   else await grantBotToPerson({ ...grant, userId: actor.userId });
