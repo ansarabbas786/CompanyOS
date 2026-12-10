@@ -24115,7 +24115,11 @@
         "noCapture": "Нема снимка",
         "audio": "звук",
         "gap": "Овде нема снимка. Притисни {shortcut} да се вратиш."
-      }
+      },
+      "volume": "Jačina zvuka",
+      "mute": "Isključi zvuk",
+      "unmute": "Uključi zvuk",
+      "audioAtNormalSpeed": "Zvuk se pušta samo pri brzini 1×"
     },
     "devices": {
       "status": {

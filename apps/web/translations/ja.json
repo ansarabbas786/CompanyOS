@@ -24115,7 +24115,11 @@
         "noCapture": "記録なし",
         "audio": "音声",
         "gap": "ここには記録がありません。{shortcut} を押すと戻ります。"
-      }
+      },
+      "volume": "音量",
+      "mute": "ミュート",
+      "unmute": "ミュート解除",
+      "audioAtNormalSpeed": "音声は1×速度でのみ再生されます"
     },
     "devices": {
       "status": {

@@ -24115,7 +24115,11 @@
         "noCapture": "Keine Aufnahme",
         "audio": "Audio",
         "gap": "Hier gibt es keine Aufnahme. Drücke {shortcut}, um zurückzuspringen."
-      }
+      },
+      "volume": "Lautstärke",
+      "mute": "Stummschalten",
+      "unmute": "Ton einschalten",
+      "audioAtNormalSpeed": "Ton nur bei 1× Geschwindigkeit"
     },
     "devices": {
       "status": {

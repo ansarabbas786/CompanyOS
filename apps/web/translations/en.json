@@ -24115,7 +24115,11 @@
         "noCapture": "No recording",
         "audio": "audio",
         "gap": "No recording here. Press {shortcut} to jump back."
-      }
+      },
+      "volume": "Volume",
+      "mute": "Mute",
+      "unmute": "Unmute",
+      "audioAtNormalSpeed": "Audio plays at 1× speed"
     },
     "devices": {
       "status": {

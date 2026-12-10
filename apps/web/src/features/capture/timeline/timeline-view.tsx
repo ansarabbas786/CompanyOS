@@ -80,6 +80,8 @@ import { AllDisplaysStage, DisplayStrip, displayLabel, shortDisplayName } from '
 import { FrameStage, useFrameSource } from './frame-stage';
 import { JumpPopover } from './jump-popover';
 import { MomentPanel } from './moment-panel';
+import type { AudioSegment } from './audio-sync';
+import { useTimelineAudio, VolumeControl } from './timeline-audio';
 import { DeviceSearch } from './search-panel';
 import {
   APP_TILE,
@@ -303,6 +305,14 @@ function DeviceTimeline({ accountId, device }: { accountId: string; device: Capt
         .map((c) => ({ s: Date.parse(c.start_at), e: Date.parse(c.end_at) }));
     return { audio: of('audio'), actions: of('actions') };
   }, [timeline, deviceId]);
+  // The recorded audio segments, by id: the player reads each one's media while it plays.
+  const audioSegments = useMemo<AudioSegment[]>(
+    () =>
+      (timeline?.chunks ?? [])
+        .filter((c) => c.kind === 'audio' && c.device_id === deviceId)
+        .map((c) => ({ id: c.chunk_id, s: Date.parse(c.start_at), e: Date.parse(c.end_at) })),
+    [timeline, deviceId],
+  );
 
   // ── Frames, actions and transcript around the playhead ────────────────────
   const anchor = Math.floor(view.T / ITEMS_ALIGN) * ITEMS_ALIGN;
@@ -513,6 +523,18 @@ function DeviceTimeline({ accountId, device }: { accountId: string; device: Capt
 
   // ── Layers ────────────────────────────────────────────────────────────────
   const [layers, setLayers] = useState<TrackLayers>({ screen: true, actions: true, audio: true });
+
+  // ── Audio ─────────────────────────────────────────────────────────────────
+  const audio = useTimelineAudio({
+    accountId,
+    userId,
+    deviceId,
+    segments: audioSegments,
+    scrubber,
+    playing,
+    speed,
+    enabled: layers.audio,
+  });
 
   // Keyboard first, as in the engine window. `/` (search) lives in the search field.
   const onKey = useEffectEvent((event: KeyboardEvent) => {
@@ -904,6 +926,7 @@ function DeviceTimeline({ accountId, device }: { accountId: string; device: Capt
               <span className="text-muted-foreground text-xs">{date}</span>
             </div>
             <div className="flex items-center gap-2">
+              <VolumeControl audio={audio} />
               <Select
                 value={String(speed)}
                 onValueChange={(value) => setSpeed(Number(value) as (typeof SPEEDS)[number])}

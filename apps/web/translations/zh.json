@@ -24115,7 +24115,11 @@
         "noCapture": "无录制",
         "audio": "音频",
         "gap": "此处无录制内容。按 {shortcut} 跳回。"
-      }
+      },
+      "volume": "音量",
+      "mute": "静音",
+      "unmute": "取消静音",
+      "audioAtNormalSpeed": "音频仅在 1× 速度下播放"
     },
     "devices": {
       "status": {

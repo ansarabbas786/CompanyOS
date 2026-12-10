@@ -24115,7 +24115,11 @@
         "noCapture": "Sin grabación",
         "audio": "audio",
         "gap": "Aquí no hay grabación. Pulsa {shortcut} para volver."
-      }
+      },
+      "volume": "Volumen",
+      "mute": "Silenciar",
+      "unmute": "Activar sonido",
+      "audioAtNormalSpeed": "El audio solo suena a velocidad 1×"
     },
     "devices": {
       "status": {
