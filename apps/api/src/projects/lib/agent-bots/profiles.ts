@@ -79,6 +79,19 @@ export async function upsertAgentProfileSwitches(
 }
 
 /**
+ * The restrictive profile of a Bot about to be created (no owner, Drive on,
+ * no capabilities), written only when the agent has no profile yet. A create
+ * that names a slug another Bot already holds (a stale roster) leaves that
+ * Bot's profile as it is; `insertBotProfile` sets the owner after the grant.
+ */
+export async function reserveBotProfile(projectId: string, agentName: string): Promise<void> {
+  await db
+    .insert(agentProfiles)
+    .values({ projectId, agentName, ownerUserId: null, driveEnabled: true, capabilities: [] })
+    .onConflictDoNothing({ target: [agentProfiles.projectId, agentProfiles.agentName] });
+}
+
+/**
  * The profile of a Bot created in the Bots area: its owner (Personal; null
  * for Team), Drive folder on, and an empty capability list (D11: a new Bot
  * starts with none). A row left by an earlier agent of the same name is

@@ -30052,8 +30052,8 @@
         "open": "開く"
       },
       "access": {
-        "personalTitle": "自分のみ",
-        "personalHint": "{name} は個人用です。ほかの人は使えません。",
+        "personalTitle": "個人用",
+        "personalHint": "{name} はワークスペースに共有されていません。アクセスを許可された人だけが、それぞれ自分のチャットで使えます。",
         "shareWithWorkspace": "ワークスペースと共有",
         "shareTitle": "{name} をワークスペースと共有しますか？",
         "shareDescription": "ワークスペースの全員が {name} をそれぞれのチャットで使えます。チームのボットになります。",

@@ -27,6 +27,11 @@ describe('rosterOf', () => {
     expect(roster.defaultAgent).toBe('research');
   });
 
+  test('leaves out a disabled primary agent: it is no Bot the caller may use', () => {
+    const withDisabled = rosterOf({ specs: [{ name: 'broken', primary: true, enabled: false }, { name: 'ok', primary: true }] as never, defaultAgent: null, builtinAgents: {} as never }, null);
+    expect([...withDisabled.primary]).toEqual(['ok']);
+  });
+
   test('falls back to projects.metadata.default_agent when the manifest names none', () => {
     const r = rosterOf({ specs: [], defaultAgent: null, builtinAgents: undefined }, 'support');
     expect(r.defaultAgent).toBe('support');

@@ -26,7 +26,7 @@ import { writeBotBlock } from './agent-write';
 import { ensureAgentChat } from './chat';
 import { botVisibilityOf, grantBotToPerson, grantBotToWorkspace, loadAgentGrants, setBotVisibility, type ObjectGrantPrincipal } from './grants';
 import { chatUnread, loadChatTails, type ChatTail } from './last-message';
-import { insertBotProfile, loadAgentProfiles, profileOf, upsertAgentProfileSwitches, type AgentProfile } from './profiles';
+import { insertBotProfile, reserveBotProfile, loadAgentProfiles, profileOf, upsertAgentProfileSwitches, type AgentProfile } from './profiles';
 import { botPrompts, loadBotRoster, type BotAgent, type BotRoster } from './roster';
 import { RECENT_RUN_DAYS, loadChildRuns, serializeAgentChatRun, setAgentChatRunPlan } from './runs';
 import { agentChatStamp } from './session-hooks';
@@ -220,9 +220,9 @@ export async function createAgentBot(project: ProjectRow, actor: BotActor, input
   const slug = botSlugFor(input.agent_name?.trim() || input.name, roster.agentKeys);
   const instructions = input.instructions?.trim() ? input.instructions : DEFAULT_INSTRUCTIONS;
   // The restrictive capability list exists before the agent or its grant does: the agent never
-  // runs, even for a moment, with every workspace capability. Only `capabilities` is written here,
-  // so a create that loses the slug to a concurrent one never takes over that Bot's owner.
-  await upsertAgentProfileSwitches(project.projectId, slug, { capabilities: [] });
+  // runs, even for a moment, with every workspace capability. Written only when no profile exists,
+  // so a create that loses the slug to another Bot never changes that Bot's profile.
+  await reserveBotProfile(project.projectId, slug);
   await writeBotBlock({
     project,
     userId: actor.userId,

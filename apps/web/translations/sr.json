@@ -30052,8 +30052,8 @@
         "open": "Otvori"
       },
       "access": {
-        "personalTitle": "Samo ti",
-        "personalHint": "{name} je lični bot. Niko drugi ne može da ga koristi.",
+        "personalTitle": "Lični",
+        "personalHint": "{name} nije podeljen sa radnim prostorom. Mogu ga koristiti samo osobe kojima je dodeljen, svaka u svom četu.",
         "shareWithWorkspace": "Podeli sa radnim prostorom",
         "shareTitle": "Podeliti {name} sa radnim prostorom?",
         "shareDescription": "Svi u radnom prostoru mogu da koriste {name}, svako u svom ćaskanju. Postaje timski bot.",

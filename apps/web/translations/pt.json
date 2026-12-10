@@ -30052,8 +30052,8 @@
         "open": "Abrir"
       },
       "access": {
-        "personalTitle": "Só você",
-        "personalHint": "{name} é pessoal. Mais ninguém pode usá-lo.",
+        "personalTitle": "Pessoal",
+        "personalHint": "{name} não está compartilhado com o espaço de trabalho. Só as pessoas com acesso podem usá-lo, cada uma no seu próprio chat.",
         "shareWithWorkspace": "Compartilhar com o workspace",
         "shareTitle": "Compartilhar {name} com o workspace?",
         "shareDescription": "Todos no workspace podem usar {name}, cada um no próprio chat. Ele vira um bot do time.",

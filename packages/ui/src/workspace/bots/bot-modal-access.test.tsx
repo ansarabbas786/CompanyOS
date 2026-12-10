@@ -29,15 +29,17 @@ const render = (b: Bot) =>
   );
 
 describe('BotAccessPane: sharing reads visibility, ownership reads personal', () => {
-  test('a Personal Bot not shared yet says "Only you"', () => {
+  test('a Personal Bot not shared with the workspace says Personal and still offers Manage access (it may be shared with people)', () => {
     const html = render(bot({}));
-    expect(html).toContain('Only you');
+    expect(html).toContain('Personal');
+    expect(html).toContain('not shared with the workspace');
+    expect(html).toContain('Manage access');
     expect(html).not.toContain('Team bot');
   });
 
   test('a Personal Bot shared with the workspace says Team bot, owned by the viewer, and offers Manage access', () => {
     const html = render(bot({ visibility: 'workspace' }));
-    expect(html).not.toContain('Only you');
+    expect(html).not.toContain('not shared with the workspace');
     expect(html).toContain('Team bot');
     expect(html).toContain('You own Scout.');
     expect(html).toContain('Manage access');

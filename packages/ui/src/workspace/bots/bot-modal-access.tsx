@@ -44,12 +44,22 @@ export function BotAccessPane({ projectId, bot }: { projectId: string; bot: Bot 
     return (
       <div className={BOT_SETTINGS_CARD}>
         <BotSettingsRow label={t('personalTitle')} description={t('personalHint', { name: bot.name })}>
-          {mayWriteAgents && bot.access.share ? (
-            <Button variant="secondary" size="sm" onClick={() => setConfirming(true)}>
-              {t('shareWithWorkspace')}
-            </Button>
+          {bot.access.share ? (
+            <div className="flex items-center gap-2">
+              <Button variant="ghost" size="sm" onClick={() => setSharing(true)}>
+                {t('manage')}
+              </Button>
+              {mayWriteAgents ? (
+                <Button variant="secondary" size="sm" onClick={() => setConfirming(true)}>
+                  {t('shareWithWorkspace')}
+                </Button>
+              ) : null}
+            </div>
           ) : null}
         </BotSettingsRow>
+        {bot.access.share ? (
+          <AgentShareDialog projectId={projectId} agentName={bot.bot_id} open={sharing} onOpenChange={setSharing} />
+        ) : null}
         <ConfirmDialog
           open={confirming}
           onOpenChange={setConfirming}

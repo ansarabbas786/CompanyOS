@@ -61,7 +61,7 @@ export const NO_ATTRIBUTION: Attribution = Object.freeze({ agentName: null, botI
 export function rosterOf(loaded: Pick<LoadedAgents, 'specs' | 'defaultAgent' | 'builtinAgents'> | null, metadataDefault: unknown): AgentRoster {
   const primary = new Set<string>();
   for (const spec of loaded?.specs ?? []) {
-    if (spec.primary) primary.add(canonicalAgentName(spec.name));
+    if (spec.primary && spec.enabled !== false) primary.add(canonicalAgentName(spec.name));
   }
   if (loaded?.builtinAgents?.my_kortix === true) primary.add(MY_KORTIX_AGENT_NAME);
   const fallback = typeof metadataDefault === 'string' && metadataDefault.trim() ? metadataDefault.trim() : null;

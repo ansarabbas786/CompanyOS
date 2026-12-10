@@ -30052,8 +30052,8 @@
         "open": "打开"
       },
       "access": {
-        "personalTitle": "仅你自己",
-        "personalHint": "{name} 是个人机器人。其他人无法使用。",
+        "personalTitle": "个人",
+        "personalHint": "{name} 未与工作区共享。只有被授予权限的人可以使用，每人在自己的聊天中使用。",
         "shareWithWorkspace": "与工作区共享",
         "shareTitle": "要与工作区共享 {name} 吗？",
         "shareDescription": "工作区中的所有人都可以使用 {name}，各自在自己的聊天中。它会成为团队机器人。",
