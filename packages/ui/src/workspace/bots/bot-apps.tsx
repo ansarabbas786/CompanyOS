@@ -100,7 +100,7 @@ export function BotApps({ projectId, bot }: { projectId: string; bot: Bot }) {
     body = (
       <div className={BOT_SETTINGS_CARD}>
         <BotSettingsRow label={t('loadFailed')}>
-          <Button variant="secondary" size="sm" onClick={() => void Promise.all([connectorsQuery.refetch(), scope.detail.refetch()])}>
+          <Button variant="secondary" onClick={() => void Promise.all([connectorsQuery.refetch(), scope.detail.refetch()])}>
             {tPage('tryAgain')}
           </Button>
         </BotSettingsRow>
@@ -117,7 +117,7 @@ export function BotApps({ projectId, bot }: { projectId: string; bot: Bot }) {
       <SettingsEmpty
         action={
           connectHref ? (
-            <Button variant="outline" size="sm" asChild>
+            <Button variant="outline" asChild>
               <Link href={connectHref}>{t('connect')}</Link>
             </Button>
           ) : undefined

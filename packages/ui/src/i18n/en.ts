@@ -11947,6 +11947,7 @@ const catalog = {
     "sortActivity": "Last activity",
     "sortName": "Name",
     "sortCreated": "Date created",
+    "scopeAll": "All",
     "yourSpaces": "Your spaces",
     "sharedWithYou": "Shared with you",
     "sharedShort": "Shared",

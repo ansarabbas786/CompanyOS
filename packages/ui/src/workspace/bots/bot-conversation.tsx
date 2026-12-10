@@ -293,7 +293,7 @@ function ConversationBody({ bot, session, previousSessionIds, memberCount }: { b
         title={t('chat.startFailed')}
         description={t('chat.openFailedDescription')}
         action={
-          <Button variant="outline" size="sm" onClick={session.retry}>
+          <Button variant="outline" onClick={session.retry}>
             {t('tryAgain')}
           </Button>
         }
@@ -382,7 +382,6 @@ function ClosedComposer({ projectId, bot }: { projectId: string; bot: Bot }) {
       {archived && bot.access.configure ? (
         <Button
           variant="link"
-          size="sm"
           className="h-auto px-0"
           disabled={unarchive.isPending}
           aria-busy={unarchive.isPending || undefined}
@@ -409,7 +408,7 @@ function ScrollButton({ unseen, far, onClick }: { unseen: boolean; far: boolean;
       {/* The session page's scroll button: an icon-only round outline button. */}
       <Button
         variant="outline"
-        size="icon-md"
+        size="icon"
         aria-label={unseen ? t('chat.newMessages') : t('chat.jumpToLatest')}
         className="hit-area-2 bg-background hover:bg-muted pointer-events-auto rounded-full active:scale-[0.96] motion-reduce:scale-100"
         onClick={onClick}
@@ -426,7 +425,6 @@ function EarlierButton({ session, keepPlace }: { session: UseSessionResult; keep
     <div className="flex justify-center">
       <Button
         variant="ghost"
-        size="sm"
         className="text-muted-foreground"
         disabled={session.isLoadingOlder}
         aria-busy={session.isLoadingOlder || undefined}

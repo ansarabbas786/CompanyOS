@@ -111,7 +111,7 @@ export function BotSettingsPeople({ projectId, bot }: { projectId: string; bot: 
         labelId={`${id}-people`}
         action={
           canShare ? (
-            <Button variant="outline" size="sm" onClick={() => setInviting(true)}>
+            <Button variant="outline" onClick={() => setInviting(true)}>
               <PlusIcon />
               {t('invitePeople')}
             </Button>
@@ -125,7 +125,7 @@ export function BotSettingsPeople({ projectId, bot }: { projectId: string; bot: 
         ) : members.isError && !members.data ? (
           <div className={BOT_SETTINGS_CARD}>
             <BotSettingsRow label={t('peopleLoadFailed')}>
-              <Button variant="secondary" size="sm" onClick={() => void members.refetch()}>
+              <Button variant="secondary" onClick={() => void members.refetch()}>
                 {tPage('tryAgain')}
               </Button>
             </BotSettingsRow>
@@ -300,10 +300,10 @@ function InvitePeopleDialog({
           />
         </ModalBody>
         <ModalFooter>
-          <Button variant="outline-ghost" size="sm" className="w-full sm:w-auto" disabled={saving} onClick={() => close(false)}>
+          <Button variant="outline" className="w-full sm:w-auto" disabled={saving} onClick={() => close(false)}>
             {t('peopleCancel')}
           </Button>
-          <Button size="sm" className="w-full sm:w-auto" disabled={saving || toAdd.length + toRemove.length === 0} onClick={() => void save()}>
+          <Button className="w-full sm:w-auto" disabled={saving || toAdd.length + toRemove.length === 0} onClick={() => void save()}>
             {saving ? <Loading /> : null}
             {onlyAdding && toAdd.length > 0 ? t('peopleAdd', { count: toAdd.length }) : t('peopleSaveChanges')}
           </Button>

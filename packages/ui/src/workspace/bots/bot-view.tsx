@@ -65,12 +65,12 @@ export function BotView({ projectId, botId }: { projectId: string; botId: string
         action={
           gone ? (
             botsHref ? (
-              <Button asChild variant="outline" size="sm">
+              <Button asChild variant="outline">
                 <Link href={botsHref}>{t('backToBots')}</Link>
               </Button>
             ) : null
           ) : (
-            <Button variant="outline" size="sm" onClick={() => void bot.refetch()}>
+            <Button variant="outline" onClick={() => void bot.refetch()}>
               {t('tryAgain')}
             </Button>
           )
@@ -148,7 +148,7 @@ function BotChat({
         title={t('chat.openFailed')}
         description={t('chat.openFailedDescription')}
         action={
-          <Button variant="outline" size="sm" onClick={() => void chat.refetch()}>
+          <Button variant="outline" onClick={() => void chat.refetch()}>
             {t('tryAgain')}
           </Button>
         }
@@ -468,7 +468,7 @@ function BotHeader({
     >
       <div className="kx-titlebar-tabs flex h-12 min-w-0 flex-1 items-center gap-2 px-1">
         {botsHref ? (
-          <Button asChild variant="ghost" size="icon-sm" className="md:hidden">
+          <Button asChild variant="ghost" size="icon" className="md:hidden">
             <Link href={botsHref} aria-label={t('backToBots')}>
               <CaretLeftIcon />
             </Link>
@@ -488,7 +488,7 @@ function BotHeader({
         {/* First: it appears after the first reply, and growing leftward it moves none of the controls after it. */}
         {session ? <BotContextMeter /> : null}
         {waiting > 0 && !detailsOpen ? (
-          <Button variant="ghost" size="sm" className="gap-1.5" onClick={onOpenNeeds}>
+          <Button variant="ghost" className="gap-1.5" onClick={onOpenNeeds}>
             {t('header.needsYou')}
             <BotNeedsYouBadge count={waiting} />
           </Button>
@@ -498,7 +498,7 @@ function BotHeader({
           <Hint side="bottom" label={phoneOnly ? t('header.textFromPhone') : t('header.settings')}>
             <Button
               variant="ghost"
-              size="icon-sm"
+              size="icon"
               aria-label={phoneOnly ? t('header.textFromPhone') : t('header.settings')}
               aria-haspopup="dialog"
               onClick={onOpenSettings}
@@ -515,15 +515,15 @@ function BotHeader({
             <span className="flex items-center gap-1.5">
               {t('chatHeader.details')}
               <KbdGroup>
-                <Kbd className="font-mono">{MOD_KEY}</Kbd>
-                <Kbd className="font-mono">I</Kbd>
+                <Kbd>{MOD_KEY}</Kbd>
+                <Kbd>I</Kbd>
               </KbdGroup>
             </span>
           }
         >
           <Button
             variant="ghost"
-            size="icon-sm"
+            size="icon"
             aria-label={t('chatHeader.details')}
             aria-pressed={detailsOpen}
             aria-keyshortcuts="Meta+I Control+I"

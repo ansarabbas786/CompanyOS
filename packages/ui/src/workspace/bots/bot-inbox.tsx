@@ -64,7 +64,7 @@ export function BotInbox({ projectId, bot, onOpenFile }: { projectId: string; bo
         className="py-16"
         title={t('loadFailed')}
         action={
-          <Button variant="outline" size="sm" onClick={() => void inbox.refetch()}>
+          <Button variant="outline" onClick={() => void inbox.refetch()}>
             {tPage('tryAgain')}
           </Button>
         }
@@ -265,7 +265,7 @@ function InboxItem({
       </div>
       {item.link ? <InboxLink link={item.link} onOpenFile={onOpenFile} /> : null}
       {readOnly ? null : report ? (
-        <Button variant="outline" size="sm" onClick={() => send(undefined)}>
+        <Button variant="outline" onClick={() => send(undefined)}>
           {t('markRead')}
         </Button>
       ) : decision ? (
@@ -275,7 +275,6 @@ function InboxItem({
             {item.options.map((option) => (
               <Button
                 key={option}
-                size="sm"
                 variant={option === item.recommended ? 'secondary' : 'outline'}
                 onClick={() => send(note ? `${option}\n\n${note}` : option)}
               >
@@ -283,7 +282,7 @@ function InboxItem({
               </Button>
             ))}
             {noting ? null : (
-              <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => setNoting(true)}>
+              <Button variant="ghost" className="text-muted-foreground" onClick={() => setNoting(true)}>
                 {t('addNote')}
               </Button>
             )}
@@ -293,7 +292,7 @@ function InboxItem({
       ) : (
         <div className="min-w-0 space-y-3">
           {answerField}
-          <Button variant="secondary" size="sm" disabled={!note} onClick={() => send(note)}>
+          <Button variant="secondary" disabled={!note} onClick={() => send(note)}>
             {t('sendAnswer')}
           </Button>
         </div>

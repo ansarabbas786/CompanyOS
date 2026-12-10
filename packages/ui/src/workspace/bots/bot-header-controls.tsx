@@ -54,7 +54,7 @@ export function BotContextMeter() {
       }}
     >
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="sm" className="text-muted-foreground gap-1.5 px-2 tabular-nums" aria-label={t('triggerLabel', { reading })}>
+        <Button variant="ghost" className="text-muted-foreground gap-1.5 px-2 tabular-nums" aria-label={t('triggerLabel', { reading })}>
           <ContextRing percent={percent} tone={tone} className="size-4" />
           <span className="text-xs">{limit ? `${percent}%` : used}</span>
         </Button>
@@ -117,7 +117,6 @@ export function BotPeopleButton({
   return (
     <Button
       variant="ghost"
-      size="sm"
       className="gap-2 px-2"
       aria-label={multi ? t('shareWithPeople', { names, count: participants.total }) : t('share')}
       onClick={onShare}

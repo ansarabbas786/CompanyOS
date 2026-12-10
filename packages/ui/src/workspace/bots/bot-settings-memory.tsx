@@ -118,7 +118,7 @@ function MemoryLayer({
         className="py-12"
         title={t('memoryLoadFailed')}
         action={
-          <Button variant="outline" size="sm" onClick={() => void Promise.all([layer.refetch(), pages.refetch()])}>
+          <Button variant="outline" onClick={() => void Promise.all([layer.refetch(), pages.refetch()])}>
             {tPage('tryAgain')}
           </Button>
         }
@@ -322,7 +322,7 @@ function NoteComposer({ projectId, bot, scope }: { projectId: string; bot: Bot; 
         <p id={hintId} role={failure ? 'alert' : undefined} className="text-destructive min-w-0 text-xs">
           {failure ? t(`memoryFailure.${failure}`) : null}
         </p>
-        <Button type="submit" size="sm" disabled={!text.trim() || add.isPending} aria-busy={add.isPending || undefined}>
+        <Button type="submit" disabled={!text.trim() || add.isPending} aria-busy={add.isPending || undefined}>
           {t('memoryRemember')}
         </Button>
       </div>

@@ -10,6 +10,16 @@ Ids: `D1` to `D8` and `D4a` to `D4k` come from the 2026-10-01 brand-kit build. `
 
 ---
 
+## 2026-12-09
+
+### D47 One Button ladder: five sizes, and 33px is the default
+- **Date:** 2026-12-09
+- **Decision:** `Button` has five sizes, each a fixed height and `rounded-md` (the radius of `Input` and `SelectTrigger`): `sm` 29px, `md` 33px (the default: write no prop), `lg` 37px, `icon` 33px, `icon-sm` 29px. A bordered variant is as tall as a filled one. A text Button takes no size prop: a page header row, a section header, a row with a field, a settings row, an empty-state or alert action and a modal or sheet footer are all 33px. A row that holds `TabsList size="sm"`, a dense toolbar and the hover or ⋯ action on a list row are 29px (`sm`, `icon-sm`, `Input size="xs"`). Auth, onboarding and marketing pages use `lg`.
+- **Why:** team request, 2026-12-09: the workspace admin pages mixed button sizes, and the search field, the select and the create button in one header row had different heights and radii. One default size and one radius make every row one height.
+- **Where:** `packages/ui/src/primitives/button.tsx`, `kortix-design-system` `references/controls.md` and `scripts/controls.mjs`, [layout.md](visual/layout.md) (States), [color.md](visual/color.md) (the danger-zone opener).
+- **Supersedes:** the `size="sm"` of the empty-state button in D14. The rest of D14 stands.
+- **Source:** the `ui-audit` branch.
+
 ## 2026-12-07
 
 ### D46 A scroll story's share card is a still from the story

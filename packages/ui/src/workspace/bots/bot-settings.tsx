@@ -240,7 +240,7 @@ export function BotChannelsPane({ projectId, bot }: { projectId: string; bot: Bo
     </DropdownMenu>
   );
   const addButton = (
-    <Button variant="outline" size="sm" disabled={add.isPending} aria-busy={add.isPending || undefined}>
+    <Button variant="outline" disabled={add.isPending} aria-busy={add.isPending || undefined}>
       <PlusIcon />
       {t('addChannel')}
     </Button>
@@ -257,7 +257,7 @@ export function BotChannelsPane({ projectId, bot }: { projectId: string; bot: Bo
     return (
       <div className={BOT_SETTINGS_CARD}>
         <BotSettingsRow label={t('channelsLoadFailed')}>
-          <Button variant="secondary" size="sm" onClick={() => void channels.refetch()}>
+          <Button variant="secondary" onClick={() => void channels.refetch()}>
             {tPage('tryAgain')}
           </Button>
         </BotSettingsRow>
@@ -289,7 +289,6 @@ export function BotChannelsPane({ projectId, bot }: { projectId: string; bot: Bo
             {archived ? null : (
               <Button
                 variant="ghost"
-                size="sm"
                 className="text-muted-foreground -mr-2.5 shrink-0"
                 aria-label={t('removeLabel', { channel: label(channel.space_id) })}
                 disabled={removing === channel.space_id}
@@ -305,7 +304,7 @@ export function BotChannelsPane({ projectId, bot }: { projectId: string; bot: Bo
       {archived ? null : (
         <li className="px-2 py-1.5">
           {addMenu(
-            <Button variant="ghost" size="sm" className="text-muted-foreground w-full justify-start" disabled={add.isPending} aria-busy={add.isPending || undefined}>
+            <Button variant="ghost" className="text-muted-foreground w-full justify-start" disabled={add.isPending} aria-busy={add.isPending || undefined}>
               <PlusIcon />
               {t('addChannel')}
             </Button>,
@@ -330,7 +329,6 @@ export function BotArchiveCard({ projectId, bot }: { projectId: string; bot: Bot
         {archived ? (
           <Button
             variant="outline"
-            size="sm"
             disabled={unarchive.isPending}
             aria-busy={unarchive.isPending || undefined}
             onClick={() =>
@@ -343,7 +341,7 @@ export function BotArchiveCard({ projectId, bot }: { projectId: string; bot: Bot
             {t('unarchive')}
           </Button>
         ) : (
-          <Button variant="outline" size="sm" className="text-destructive hover:text-destructive" onClick={() => setConfirming(true)}>
+          <Button variant="outline" className="text-destructive hover:text-destructive" onClick={() => setConfirming(true)}>
             {t('archiveButton')}
           </Button>
         )}

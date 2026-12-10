@@ -373,7 +373,7 @@ export function WorkspaceCreateForm({
                   // names at the limit with no message, and the validation
                   // below would stay unreachable. The limit is enforced by
                   // `isSubmittable` (shared form model) + the live message.
-                  size="md"
+                  size="lg"
                   className="w-full"
                   aria-invalid={nameError ? true : undefined}
                   aria-describedby={nameError ? 'workspace-name-error' : undefined}
@@ -412,7 +412,6 @@ export function WorkspaceCreateForm({
                 <Button
                   type="button"
                   variant="ghost"
-                  size="sm"
                   className="text-muted-foreground hover:text-foreground self-center"
                   data-testid="new-workspace-advanced"
                 >
@@ -470,7 +469,6 @@ export function WorkspaceCreateForm({
                   <Button
                     type="button"
                     variant="ghost"
-                    size="sm"
                     className="text-muted-foreground hover:text-foreground"
                     onClick={retry}
                   >

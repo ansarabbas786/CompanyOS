@@ -630,7 +630,6 @@ function CreditTopUpModal({
             <Button
               type="button"
               variant="ghost"
-              size="sm"
               className="text-muted-foreground hover:text-foreground gap-1.5"
               disabled={createPortal.isPending}
               onClick={() => openPortal('portal')}

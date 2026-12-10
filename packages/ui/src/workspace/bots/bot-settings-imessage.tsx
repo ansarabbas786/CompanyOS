@@ -152,7 +152,7 @@ export function BotSettingsImessage({ projectId, bot }: { projectId: string; bot
           {pair.isError && !issuing ? (
             <div className={BOT_SETTINGS_CARD}>
               <BotSettingsRow label={t('imessagePairFailed')}>
-                <Button variant="secondary" size="sm" onClick={issue}>
+                <Button variant="secondary" onClick={issue}>
                   {t('imessageNewCode')}
                 </Button>
               </BotSettingsRow>
@@ -174,7 +174,7 @@ export function BotSettingsImessage({ projectId, bot }: { projectId: string; bot
               </BotSettingsRow>
               {isApple ? (
                 <BotSettingsRow label={t('imessageThisDevice')} description={t('imessageThisDeviceHint')}>
-                  <Button asChild variant="secondary" size="sm">
+                  <Button asChild variant="secondary">
                     <a href={pairing.sms_url}>{t('imessageOpenMessages')}</a>
                   </Button>
                 </BotSettingsRow>
@@ -182,7 +182,6 @@ export function BotSettingsImessage({ projectId, bot }: { projectId: string; bot
               <BotSettingsRow label={t('imessageIphone')} description={t('imessageIphoneHint')}>
                 <Button
                   variant="secondary"
-                  size="sm"
                   aria-expanded={qrOpen}
                   aria-controls={`${id}-qr`}
                   onClick={() => setQrOpen((open) => !open)}
@@ -219,7 +218,7 @@ export function BotSettingsImessage({ projectId, bot }: { projectId: string; bot
         ) : handles.isError && !handles.data ? (
           <div className={BOT_SETTINGS_CARD}>
             <BotSettingsRow label={t('imessageNumbersLoadFailed')}>
-              <Button variant="secondary" size="sm" onClick={() => void handles.refetch()}>
+              <Button variant="secondary" onClick={() => void handles.refetch()}>
                 {tBot('tryAgain')}
               </Button>
             </BotSettingsRow>
@@ -240,7 +239,6 @@ export function BotSettingsImessage({ projectId, bot }: { projectId: string; bot
                 </div>
                 <Button
                   variant="secondary"
-                  size="sm"
                   className="shrink-0"
                   aria-label={t('imessageDisconnectLabel', { handle: entry.handle })}
                   onClick={() => setConfirming(entry.handle)}

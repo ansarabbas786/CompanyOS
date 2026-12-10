@@ -444,7 +444,6 @@ function ResultItems({ items, shape, entering }: { items: BotMediaItem[]; shape:
               {result.kind === 'file' ? (
                 <Button
                   variant="outline"
-                  size="sm"
                   onClick={(event) => {
                     event.stopPropagation();
                     preview(result.path);
@@ -453,7 +452,7 @@ function ResultItems({ items, shape, entering }: { items: BotMediaItem[]; shape:
                   {t.raw('text324b134f57c7')}
                 </Button>
               ) : (
-                <Button variant="outline" size="sm" asChild>
+                <Button variant="outline" asChild>
                   <a href={result.url} target="_blank" rel="noopener noreferrer">
                     {t.raw('texted077f3d8125')}
                   </a>
@@ -536,7 +535,6 @@ function TaskAppRow({ sessionId, port, title }: { sessionId: string; port: numbe
       <ItemActions>
         <Button
           variant="outline"
-          size="sm"
           disabled={!open}
           onClick={(event) => {
             event.stopPropagation();
@@ -558,7 +556,7 @@ function FailedLine({ label, retry, className }: { label: string; retry?: () => 
       <XCircleIcon className={cn('size-3.5 shrink-0', STATUS_TEXT.destructive)} />
       {label}
       {retry ? (
-        <Button variant="link" size="sm" className="text-foreground h-auto px-0 text-xs" onClick={retry}>
+        <Button variant="link" className="text-foreground h-auto px-0 text-xs" onClick={retry}>
           {t('chat.retry')}
         </Button>
       ) : null}

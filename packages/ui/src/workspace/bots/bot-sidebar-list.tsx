@@ -165,7 +165,7 @@ export function BotSidebarList({ projectId }: { projectId: string }) {
               <MagnifyingGlassIcon />
             </InputGroupSearchIcon>
             <InputGroupSearchInput
-              size="xs"
+              size="sm"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder={t('sidebar.search')}
@@ -262,10 +262,10 @@ export function BotRailActions({ projectId, onCreate }: { projectId: string; onC
   const hasArchived = (bots.data ?? []).some((bot) => !!bot.archived_at);
   const control = 'text-muted-foreground hover:text-foreground data-[state=open]:text-foreground';
   return (
-    // `-mr-1.75` cancels the `icon-sm` button's inset: the last glyph ends on the row's edge.
+    // `-mr-1.75` cancels the `icon` button's inset: the last glyph ends on the row's edge.
     <div className="-mr-1.75 flex shrink-0 items-center gap-0.5">
       <Hint label={t('sidebar.allBots')} side="bottom">
-        <Button asChild variant="ghost" size="icon-sm" className={control}>
+        <Button asChild variant="ghost" size="icon" className={control}>
           <Link href={href} prefetch aria-label={t('sidebar.allBots')}>
             <SquaresFourIcon />
           </Link>
@@ -274,7 +274,7 @@ export function BotRailActions({ projectId, onCreate }: { projectId: string; onC
       <Hint label={t('newBot')} side="bottom">
         <Button
           variant="ghost"
-          size="icon-sm"
+          size="icon"
           className={control}
           aria-label={t('newBot')}
           onClick={() => (onCreate ? onCreate() : setCreating(true))}
@@ -286,7 +286,7 @@ export function BotRailActions({ projectId, onCreate }: { projectId: string; onC
         <DropdownMenu>
           <Hint label={t('sidebar.moreOptions')} side="bottom">
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon-sm" className={control} aria-label={t('sidebar.moreOptions')}>
+              <Button variant="ghost" size="icon" className={control} aria-label={t('sidebar.moreOptions')}>
                 <DotsThreeIcon weight="bold" />
               </Button>
             </DropdownMenuTrigger>

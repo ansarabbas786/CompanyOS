@@ -116,7 +116,7 @@ export function FilesView({ projectId }: { projectId: string }) {
         title={t('loadError')}
         className="h-full"
         action={
-          <Button variant="outline" size="sm" onClick={() => void drive.refetch()}>
+          <Button variant="outline" onClick={() => void drive.refetch()}>
             {t('retry')}
           </Button>
         }
@@ -280,7 +280,6 @@ function FilesExplorer({ drive, projectId, projectName }: { drive: Drive; projec
             <Button
               type="button"
               variant="secondary"
-              size="sm"
               aria-label={t('shareFolder')}
               className="gap-1.5 active:scale-[0.96]"
             >
@@ -434,7 +433,7 @@ function DriveJump({ drive, projectName, onOpen }: { drive: Drive; projectName: 
     <div className="md:hidden">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button type="button" variant="ghost" size="icon-sm" aria-label={t('folderTree')}>
+          <Button type="button" variant="ghost" size="icon" aria-label={t('folderTree')}>
             <ListIcon className="size-4" />
           </Button>
         </DropdownMenuTrigger>
@@ -523,7 +522,6 @@ function BoxPathChip({ path }: { path: string }) {
       <Button
         type="button"
         variant="secondary"
-        size="sm"
         className="hidden max-w-64 gap-1.5 font-mono lg:inline-flex"
         onClick={() => {
           void navigator.clipboard?.writeText(path).then(() => {
