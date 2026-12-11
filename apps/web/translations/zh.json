@@ -24119,7 +24119,10 @@
       "volume": "音量",
       "mute": "静音",
       "unmute": "取消静音",
-      "audioAtNormalSpeed": "音频仅在 1× 速度下播放"
+      "audioAtNormalSpeed": "音频仅在 1× 速度下播放",
+      "voiceBoost": "人声增强",
+      "voiceBoostOn": "人声增强已开启：调高较小的人声",
+      "voiceBoostOff": "人声增强已关闭：按原始录音播放"
     },
     "devices": {
       "status": {

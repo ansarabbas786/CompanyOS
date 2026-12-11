@@ -24119,7 +24119,10 @@
       "volume": "音量",
       "mute": "ミュート",
       "unmute": "ミュート解除",
-      "audioAtNormalSpeed": "音声は1×速度でのみ再生されます"
+      "audioAtNormalSpeed": "音声は1×速度でのみ再生されます",
+      "voiceBoost": "音声ブースト",
+      "voiceBoostOn": "音声ブースト オン：小さな声を大きくします",
+      "voiceBoostOff": "音声ブースト オフ：録音どおりに再生します"
     },
     "devices": {
       "status": {

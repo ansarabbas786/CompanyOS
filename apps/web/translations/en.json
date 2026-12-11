@@ -24119,7 +24119,10 @@
       "volume": "Volume",
       "mute": "Mute",
       "unmute": "Unmute",
-      "audioAtNormalSpeed": "Audio plays at 1× speed"
+      "audioAtNormalSpeed": "Audio plays at 1× speed",
+      "voiceBoost": "Voice boost",
+      "voiceBoostOn": "Voice boost on: quiet voices are raised",
+      "voiceBoostOff": "Voice boost off: audio plays as recorded"
     },
     "devices": {
       "status": {

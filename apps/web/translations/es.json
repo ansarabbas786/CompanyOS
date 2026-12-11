@@ -24119,7 +24119,10 @@
       "volume": "Volumen",
       "mute": "Silenciar",
       "unmute": "Activar sonido",
-      "audioAtNormalSpeed": "El audio solo suena a velocidad 1×"
+      "audioAtNormalSpeed": "El audio solo suena a velocidad 1×",
+      "voiceBoost": "Refuerzo de voz",
+      "voiceBoostOn": "Refuerzo de voz activado: se suben las voces bajas",
+      "voiceBoostOff": "Refuerzo de voz desactivado: el audio suena como se grabó"
     },
     "devices": {
       "status": {

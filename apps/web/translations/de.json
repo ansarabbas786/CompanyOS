@@ -24119,7 +24119,10 @@
       "volume": "Lautstärke",
       "mute": "Stummschalten",
       "unmute": "Ton einschalten",
-      "audioAtNormalSpeed": "Ton nur bei 1× Geschwindigkeit"
+      "audioAtNormalSpeed": "Ton nur bei 1× Geschwindigkeit",
+      "voiceBoost": "Sprachverstärkung",
+      "voiceBoostOn": "Sprachverstärkung an: leise Stimmen werden angehoben",
+      "voiceBoostOff": "Sprachverstärkung aus: Ton wie aufgenommen"
     },
     "devices": {
       "status": {

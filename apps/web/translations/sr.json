@@ -24119,7 +24119,10 @@
       "volume": "Jačina zvuka",
       "mute": "Isključi zvuk",
       "unmute": "Uključi zvuk",
-      "audioAtNormalSpeed": "Zvuk se pušta samo pri brzini 1×"
+      "audioAtNormalSpeed": "Zvuk se pušta samo pri brzini 1×",
+      "voiceBoost": "Pojačanje glasa",
+      "voiceBoostOn": "Pojačanje glasa uključeno: tihi glasovi se pojačavaju",
+      "voiceBoostOff": "Pojačanje glasa isključeno: zvuk se pušta kako je snimljen"
     },
     "devices": {
       "status": {

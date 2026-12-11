@@ -24119,7 +24119,10 @@
       "volume": "Volume",
       "mute": "Couper le son",
       "unmute": "Activer le son",
-      "audioAtNormalSpeed": "L’audio est lu à la vitesse 1× uniquement"
+      "audioAtNormalSpeed": "L’audio est lu à la vitesse 1× uniquement",
+      "voiceBoost": "Renfort de la voix",
+      "voiceBoostOn": "Renfort de la voix activé : les voix faibles sont amplifiées",
+      "voiceBoostOff": "Renfort de la voix désactivé : l’audio est lu tel qu’enregistré"
     },
     "devices": {
       "status": {
